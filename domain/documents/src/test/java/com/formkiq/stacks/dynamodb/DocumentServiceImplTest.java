@@ -868,6 +868,32 @@ public class DocumentServiceImplTest implements DbKeys {
     }
   }
 
+  /**
+   * Duplicate parent IDs return one set of children.
+   *
+   * @throws ValidationException if saving the fixture fails
+   */
+  @Test
+  public void testFindChildDocumentsWithDuplicateParentIds() throws ValidationException {
+    // given
+    String siteId = ID.uuid();
+    DocumentRecordSet parent = createSubDocuments(siteId, new Date());
+    service.saveDocument(siteId, parent, new SaveDocumentOptions());
+    String parentId = parent.documentRecord().documentId();
+    List<String> expectedIds = parent.children().stream()
+        .map(child -> child.documentRecord().documentId()).sorted().toList();
+
+    // when
+    Map<String, List<DocumentRecord>> children =
+        service.findChildDocuments(siteId, List.of(parentId, parentId));
+
+    // then
+    List<String> actualIds =
+        children.get(parentId).stream().map(DocumentRecord::documentId).sorted().toList();
+    assertEquals(1, children.size());
+    assertEquals(expectedIds, actualIds);
+  }
+
   /** Find valid document. */
   @Test
   public void testFindDocument01() {

@@ -57,6 +57,8 @@ public class SearchDocumentRequestBuilder implements HttpRequestBuilder<Document
   private String limit;
   /** Search response projection. */
   private String projection;
+  /** Whether to include child documents in the search results. */
+  private Boolean includeChildDocuments;
 
   /**
    * constructor.
@@ -146,6 +148,17 @@ public class SearchDocumentRequestBuilder implements HttpRequestBuilder<Document
   public List<SearchResultDocument> getDocuments(final ApiClient apiClient, final String siteId)
       throws ApiException {
     return notNull(submitOk(apiClient, siteId).response().getDocuments());
+  }
+
+  /**
+   * Set whether to include child documents in the search results.
+   *
+   * @param include whether to include child documents
+   * @return this builder
+   */
+  public SearchDocumentRequestBuilder includeChildDocuments(final Boolean include) {
+    this.includeChildDocuments = include;
+    return this;
   }
 
   /**
@@ -247,6 +260,6 @@ public class SearchDocumentRequestBuilder implements HttpRequestBuilder<Document
   public ApiHttpResponse<DocumentSearchResponse> submit(final ApiClient apiClient,
       final String siteId) {
     return executeApiCall(() -> new DocumentSearchApi(apiClient).documentSearch(this.request,
-        siteId, limit, next, previous, projection));
+        siteId, limit, next, previous, projection, includeChildDocuments));
   }
 }

@@ -147,6 +147,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -170,6 +172,8 @@ public final class DocumentServiceImpl implements DocumentService, DbKeys {
 
   /** Maximum number of Records DynamoDb can be queries for at a time. */
   private static final int MAX_QUERY_RECORDS = 100;
+  /** Maximum number of concurrent DynamoDB child link queries per search request. */
+  private static final int MAX_CONCURRENT_CHILD_QUERIES = 8;
   /** Prediciate CompositeKey. */
   private static final DocumentAttributeRecordPredicate PREDICIATE_COMPOSITE_KEY =
       new DocumentAttributeRecordPredicate(DocumentAttributeValueType.COMPOSITE_STRING);
@@ -859,6 +863,57 @@ public final class DocumentServiceImpl implements DocumentService, DbKeys {
     List<T> list = results.getResults().stream().map(func).collect(Collectors.toList());
 
     return new Pagination<>(list, results.getNextToken());
+  }
+
+  private Map<String, List<DocumentArtifact>> findChildDocumentLinks(final String siteId,
+      final Collection<String> parentIds) {
+    if (parentIds.size() == 1) {
+      String parentId = parentIds.iterator().next();
+      return Map.of(parentId, findChildDocumentLinks(siteId, parentId));
+    }
+
+    int workers = Math.min(parentIds.size(), MAX_CONCURRENT_CHILD_QUERIES);
+    try (var executor = Executors.newFixedThreadPool(workers)) {
+      var lookups = parentIds.stream()
+          .map(parentId -> CompletableFuture.supplyAsync(
+              () -> Map.entry(parentId, findChildDocumentLinks(siteId, parentId)), executor))
+          .toList();
+      return lookups.stream().map(CompletableFuture::join)
+          .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+  }
+
+  private List<DocumentArtifact> findChildDocumentLinks(final String siteId,
+      final String parentId) {
+    QueryRequest request = new GetChildDocumentsQuery(parentId).build(documentTableName, siteId,
+        null, Integer.MAX_VALUE);
+    return dbClient.queryPaginator(request).items().stream()
+        .map(new AttributeValueToDocumentArtifact()).filter(java.util.Objects::nonNull).toList();
+  }
+
+  @Override
+  public Map<String, List<DocumentRecord>> findChildDocuments(final String siteId,
+      final Collection<String> parentIds) {
+    if (parentIds.isEmpty()) {
+      return Map.of();
+    }
+
+    Collection<String> distinctParentIds =
+        parentIds instanceof Set<?> ? parentIds : new HashSet<>(parentIds);
+    Map<String, List<DocumentArtifact>> links = findChildDocumentLinks(siteId, distinctParentIds);
+    List<DocumentArtifact> children =
+        links.values().stream().flatMap(Collection::stream).distinct().toList();
+    if (children.isEmpty()) {
+      return Map.of();
+    }
+
+    Map<String, DocumentRecord> records = findDocuments(siteId, children).stream()
+        .collect(Collectors.toMap(DocumentRecord::documentId, Function.identity()));
+
+    return links.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
+        entry -> entry.getValue().stream().map(link -> records.get(link.documentId()))
+            .filter(child -> child != null && entry.getKey().equals(child.belongsToDocumentId()))
+            .toList()));
   }
 
   @Override
