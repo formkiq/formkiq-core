@@ -4507,7 +4507,7 @@ paths:
     post:
       operationId: AddDocusignEnvelopeReminders
       summary: Request DocuSign signing reminders
-      description: Resends signing notifications for an in-progress DocuSign envelope; available as an Add-On Module. With no request body or an empty object, DocuSign reminds all eligible recipients at the current routing step. Supply recipientIds to remind only the selected eligible signers. Obtain IDs from recipients.signers[].recipientId in GET /esignature/docusign/{documentId}/envelopes/{envelopeId}. Every selected signer must still be awaiting action at the current routing step when this request is processed. Validate the entire selection before issuing a resend. Completed and future-step signers cannot be targeted. Invalid targeted requests never fall back to reminding all recipients. Recipient notification settings are respected; this operation does not send FormKiQ notifications to embedded-only or email-suppressed signers. Requires write access to the selected document or artifact and a matching stored envelope ID. The operation resends the existing invitation without changing recipients, documents, routing, or automatic reminder settings. Targeted responses report each selected recipient's acceptance or failure, with no overall status. Acceptance does not confirm notification delivery. Do not automatically retry after a timeout because the reminder may already have been requested. An explicit accountId selects the matching docusign or additionalDocusignAccounts configuration, its credentials, and the provider account for this request only. When omitted, uses the existing default docusign configuration and the first account returned for that identity. Use the account that owns the envelope; DocuSign validates envelope access within the selected account.
+      description: Resends signing notifications for an in-progress DocuSign envelope; available as an Add-On Module. With no request body, an empty object, or an omitted or null recipientIds property, DocuSign reminds all eligible recipients at the current routing step. Unknown properties, including singular recipientId, name, and email, are ignored. For example, {"recipientId":"1"} requests an envelope-wide reminder, not a reminder for signer "1". Supply a nonempty recipientIds array to remind only the selected eligible signers. Strings are the recommended ID format; numeric and boolean array entries are converted to strings before validation. Obtain IDs from recipients.signers[].recipientId in GET /esignature/docusign/{documentId}/envelopes/{envelopeId}. Every selected signer must still be awaiting action at the current routing step when this request is processed. Validate the entire selection before issuing a resend. Completed and future-step signers cannot be targeted. Invalid non-null recipientIds selections never fall back to reminding all recipients. Recipient notification settings are respected; this operation does not send FormKiQ notifications to embedded-only or email-suppressed signers. Requires write access to the selected document or artifact and a matching stored envelope ID. The operation resends the existing invitation without changing recipients, documents, routing, or automatic reminder settings. Targeted responses report each selected recipient's acceptance or failure, with no overall status. Acceptance does not confirm notification delivery. Do not automatically retry after a timeout because the reminder may already have been requested. An explicit accountId selects the matching docusign or additionalDocusignAccounts configuration, its credentials, and the provider account for this request only. When omitted, uses the existing default docusign configuration and the first account returned for that identity. Use the account that owns the envelope; DocuSign validates envelope access within the selected account.
       x-formkiq-required-permission: WRITE_E_SIGNATURE
       tags:
       - E-Signature
@@ -4533,6 +4533,19 @@ paths:
               allCurrentRecipients:
                 summary: Remind all eligible current recipients
                 value: {}
+              nullSelection:
+                summary: Null selection requests an envelope-wide reminder
+                value:
+                  recipientIds: null
+              ignoredSingularField:
+                summary: Singular recipientId is ignored; reminds all eligible current recipients
+                value:
+                  recipientId: "2"
+              numericSignerId:
+                summary: Numeric ID is converted to string '2' before signer validation
+                value:
+                  recipientIds:
+                  - 2
               selectedSigner:
                 summary: Remind one signer identified by the GET envelope response
                 value:
@@ -4572,7 +4585,7 @@ paths:
                   summary: Envelope-wide reminder accepted without individual outcomes
                   value: {}
         "400":
-          description: Invalid parameters, missing DocuSign configuration, ineligible envelope state, or unknown or ineligible signers. Null or empty recipientIds arrays, duplicate IDs, and null, blank, or non-string entries are rejected. The singular recipientId field is not accepted. Draft and terminal envelopes cannot be reminded. Blank, unconfigured, or inaccessible accountId selections are rejected without falling back to another account.
+          description: Invalid parameters, missing DocuSign configuration, ineligible envelope state, or unknown or ineligible signers. Non-null, non-array recipientIds selections, empty arrays, duplicate IDs after string conversion, and null, blank, object, or array entries are rejected. Numeric and boolean entries are converted to strings before validation. An omitted or null recipientIds property requests an envelope-wide reminder; unknown properties such as singular recipientId are ignored. Draft and terminal envelopes cannot be reminded. Blank, unconfigured, or inaccessible accountId selections are rejected without falling back to another account.
           content:
             application/json:
               schema:
@@ -14298,18 +14311,22 @@ components:
           format: date-time
     AddDocusignEnvelopeRemindersRequest:
       type: object
-      additionalProperties: false
-      description: Optional selection of one or more signers. Omit the body or send an empty object to remind all eligible recipients at the current routing step. The singular recipientId field, signer names, and email addresses are not accepted. Invalid selections never trigger an envelope-level reminder.
+      additionalProperties: true
+      description: Optional selection of one or more signers. Omit the body, send an empty object, or omit recipientIds or set it to null to remind all eligible recipients at the current routing step. Unknown properties, including singular recipientId, name, and email, are ignored and do not select recipients. For example, {"recipientId":"1"} requests an envelope-wide reminder. Invalid non-null recipientIds selections never trigger an envelope-level reminder.
       properties:
         recipientIds:
           type: array
+          nullable: true
           minItems: 1
           uniqueItems: true
-          description: Existing DocuSign signer IDs from recipients.signers[].recipientId in GET /esignature/docusign/{documentId}/envelopes/{envelopeId} for this same envelope. Every selected signer must be notification-eligible and awaiting action at the current routing step. Validate the entire selection before issuing a resend. Null or empty arrays, duplicate IDs, and null, empty, whitespace-only, or non-string entries are invalid. Omit this property for an envelope-level reminder.
+          description: Existing DocuSign signer IDs from recipients.signers[].recipientId in GET /esignature/docusign/{documentId}/envelopes/{envelopeId} for this same envelope. Strings are the recommended ID format. Numeric and boolean array entries are converted to strings before uniqueness and eligibility validation; for example, [1] selects signer "1" and ["1", 1] is rejected as a duplicate selection. Every selected signer must be notification-eligible and awaiting action at the current routing step. The entire selection is validated before issuing a resend. Empty arrays, duplicate IDs after string conversion, and null, empty, whitespace-only, object, or array entries are invalid. Omit this property or set it to null for an envelope-level reminder. A null property is valid; null entries inside an array are invalid.
           items:
-            type: string
-            minLength: 1
-            pattern: \S
+            oneOf:
+            - type: string
+              minLength: 1
+              pattern: \S
+            - type: number
+            - type: boolean
           example:
           - "2"
           - "3"
