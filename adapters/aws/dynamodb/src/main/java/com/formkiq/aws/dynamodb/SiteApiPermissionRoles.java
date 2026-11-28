@@ -76,7 +76,7 @@ public record SiteApiPermissionRoles(Collection<SiteApiPermissionRole> roles) {
     Collection<SiteApiPermissionRole> imported = new ArrayList<>();
     encoded.forEach((siteId, bitmap) -> {
       ApiPermissionRole role = ApiPermissionRole.builder(ApiPermissionRoleType.CUSTOM)
-          .permissions(ApiPermissionBitmapV1.decode(bitmap)).build();
+          .permissions(ApiPermissionBitmap.decode(bitmap)).build();
       imported.add(new SiteApiPermissionRole(siteId, role));
     });
     return new SiteApiPermissionRoles(imported);
@@ -117,10 +117,11 @@ public record SiteApiPermissionRoles(Collection<SiteApiPermissionRole> roles) {
   }
 
   /**
-   * Export exact grants as an immutable site-to-bitmap map, ordered by site ID. Values use
-   * {@code v1:<base64url>} with a fixed permission catalog and no Base64 padding. Multiple roles
-   * for the same site combine their grants. Null site IDs are exported as "default"; role types are
-   * not serialized.
+   * Export exact grants as an immutable site-to-bitmap map, ordered by site ID. Values use a
+   * version prefix and unpadded Base64URL. Export uses {@code v1:} for grants in the original
+   * catalog and {@code v2:} when a grant requires the expanded catalog. Multiple roles for the same
+   * site combine their grants. Null site IDs are exported as "default". Role types are not
+   * serialized.
    *
    * @return versioned permission bitmaps keyed by site ID
    * @throws IllegalArgumentException if a permission is absent from the current bitmap catalog
@@ -136,7 +137,7 @@ public record SiteApiPermissionRoles(Collection<SiteApiPermissionRole> roles) {
                 Objects.requireNonNull(siteRole.role(), "role must not be null").getPermissions()));
     Map<String, String> exported = new TreeMap<>();
     permissionsBySite.forEach(
-        (siteId, permissions) -> exported.put(siteId, ApiPermissionBitmapV1.encode(permissions)));
+        (siteId, permissions) -> exported.put(siteId, ApiPermissionBitmap.encode(permissions)));
     return Collections.unmodifiableMap(exported);
   }
 

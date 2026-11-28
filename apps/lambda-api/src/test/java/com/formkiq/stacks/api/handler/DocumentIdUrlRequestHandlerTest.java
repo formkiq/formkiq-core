@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -45,6 +46,8 @@ import java.util.List;
 import java.util.Map;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -109,6 +112,14 @@ public class DocumentIdUrlRequestHandlerTest extends AbstractApiClientRequestTes
   private void addS3File(final String siteId, final String documentId, final String contentType) {
     getS3().putObject(BUCKET_NAME, createS3Key(siteId, documentId, null),
         "ASD".getBytes(StandardCharsets.UTF_8), contentType);
+  }
+
+  private void assertPresignedExpiration(final GetDocumentUrlResponse response,
+      final Duration duration) {
+    var params = new UrlParser().apply(response.getUrl()).queryParameters();
+    Instant signedAt = Instant.from(DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmssX")
+        .parse(params.get("X-Amz-Date").getFirst()));
+    assertEquals(signedAt.plus(duration).atOffset(ZoneOffset.UTC), response.getExpiresAt());
   }
 
   private void assertS3Url(final GetDocumentUrlResponse resp, final String siteId,
@@ -335,6 +346,7 @@ public class DocumentIdUrlRequestHandlerTest extends AbstractApiClientRequestTes
         assertTrue(resp.getUrl().contains("X-Amz-Algorithm=AWS4-HMAC-SHA256"));
         assertTrue(resp.getUrl().contains("X-Amz-Expires=172800"));
         assertTrue(resp.getUrl().contains(AWS_REGION.toString()));
+        assertPresignedExpiration(resp, Duration.ofDays(2));
 
         assertS3Url(resp, siteId, document.documentId());
       }
@@ -366,6 +378,7 @@ public class DocumentIdUrlRequestHandlerTest extends AbstractApiClientRequestTes
       assertTrue(resp.getUrl().contains("X-Amz-Algorithm=AWS4-HMAC-SHA256"));
       assertTrue(resp.getUrl().contains("X-Amz-Expires=28800"));
       assertTrue(resp.getUrl().contains(AWS_REGION.toString()));
+      assertPresignedExpiration(resp, Duration.ofHours(duration));
 
       assertS3Url(resp, siteId, document.documentId());
     }
@@ -461,12 +474,13 @@ public class DocumentIdUrlRequestHandlerTest extends AbstractApiClientRequestTes
           .deepLink("https://www.google.com/something/else.pdf").getDocument(client, siteId);
 
       // when
-      GetDocumentUrlResponse resp =
-          new GetDocumentUrlRequestBuilder(document).submitOk(this.client, siteId).response();
+      GetDocumentUrlResponse resp = new GetDocumentUrlRequestBuilder(document).duration(8)
+          .submitOk(this.client, siteId).response();
 
       // then
       assertNotNull(resp);
       assertEquals("https://www.google.com/something/else.pdf", resp.getUrl());
+      assertNull(resp.getExpiresAt());
     }
   }
 

@@ -34,6 +34,7 @@ import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +55,6 @@ import com.formkiq.aws.dynamodb.ApiAuthorizationRecord;
 import com.formkiq.aws.dynamodb.DynamoDbKey;
 import com.formkiq.aws.dynamodb.DynamoDbService;
 import com.formkiq.aws.dynamodb.ID;
-import com.formkiq.aws.dynamodb.model.TimeToLiveBuilder;
 import com.formkiq.aws.dynamodb.ApiPermission;
 import com.formkiq.aws.s3.S3Service;
 import com.formkiq.aws.services.lambda.ApiGatewayRequestEvent;
@@ -82,10 +82,15 @@ import software.amazon.awssdk.utils.http.SdkHttpUtils;
 public class DocumentIdUrlRequestHandler
     implements ApiGatewayRequestHandler, ApiGatewayRequestEventUtil {
 
+  /** A document URL and its FormKiQ-managed expiration, when available. */
+  private record DocumentUrl(URL url, Instant expiresAt) {
+  }
+
   /** S3 Prefix. */
   private static final String S3_PREFIX = "s3://";
   /** S3 Pattern. */
   private static final Pattern S3_PATTERN = Pattern.compile("s3://([^/]+)/(.*)");
+
   /** Short URL Format. */
   private static final String URL_FORMAT_SHORT = "short";
 
@@ -134,7 +139,9 @@ public class DocumentIdUrlRequestHandler
 
     boolean inline = "true".equals(getParameter(event, "inline"));
     boolean bypassWatermark = isBypassWatermark(event, authorization, siteId);
-    URL url = getS3Url(authorization, awsservice, event, item, versionId, inline, bypassWatermark);
+    DocumentUrl documentUrl =
+        getS3Url(authorization, awsservice, event, item, versionId, inline, bypassWatermark);
+    URL url = documentUrl.url();
 
     if (url != null) {
       if (awsservice.containsExtension(UserActivityPlugin.class)) {
@@ -144,8 +151,12 @@ public class DocumentIdUrlRequestHandler
     }
 
     authorization.addCacheObject(DocumentCacheKey.CACHE_DOCUMENT.name(), item);
-    return ApiRequestHandlerResponse.builder().status(url != null ? SC_OK : SC_NOT_FOUND)
-        .body("url", url != null ? url.toString() : null).body("documentId", documentId).build();
+    var response = ApiRequestHandlerResponse.builder().status(url != null ? SC_OK : SC_NOT_FOUND)
+        .body("url", url != null ? url.toString() : null).body("documentId", documentId);
+    if (documentUrl.expiresAt() != null) {
+      response.body("expiresAt", documentUrl.expiresAt().toString());
+    }
+    return response.build();
   }
 
   private DocumentRecord getDocumentRecord(final AwsServiceCache awsservice, final String siteId,
@@ -220,12 +231,13 @@ public class DocumentIdUrlRequestHandler
    * @param versionId {@link String}
    * @param inline boolean
    * @param bypassWatermark boolean
-   * @return {@link URL}
+   * @return document URL and its expiration
    * @throws MalformedURLException MalformedURLException
    */
-  private URL getS3Url(final ApiAuthorization authorization, final AwsServiceCache awsservice,
-      final ApiGatewayRequestEvent event, final DocumentRecord item, final String versionId,
-      final boolean inline, final boolean bypassWatermark)
+  private DocumentUrl getS3Url(final ApiAuthorization authorization,
+      final AwsServiceCache awsservice, final ApiGatewayRequestEvent event,
+      final DocumentRecord item, final String versionId, final boolean inline,
+      final boolean bypassWatermark)
       throws MalformedURLException, UnauthorizedException, BadException {
 
     String siteId = authorization.getSiteId();
@@ -235,7 +247,7 @@ public class DocumentIdUrlRequestHandler
         "Finding S3 Url for document '" + item.documentId() + "' version = '" + versionId + "'");
 
     boolean accelerate = event.getQueryBooleanParameter("accelerate");
-    URL url;
+    DocumentUrl url;
 
     String deepLinkPath = item.deepLinkPath() != null ? item.deepLinkPath() : "";
 
@@ -243,7 +255,7 @@ public class DocumentIdUrlRequestHandler
       if (accelerate) {
         throw new BadException("S3 transfer acceleration is not supported for external URLs");
       }
-      url = URI.create(item.deepLinkPath()).toURL();
+      url = new DocumentUrl(URI.create(item.deepLinkPath()).toURL(), null);
     } else {
 
       final String filename = getFilename(item);
@@ -279,14 +291,14 @@ public class DocumentIdUrlRequestHandler
       url = getUrl(awsservice, item, versionId, s3Bucket, s3Key, duration, config);
 
       if (hasWatermark) {
-        url = getWatermarkUrl(awsservice, authorization, url, duration, authorizationKey);
+        url = getWatermarkUrl(awsservice, authorization, url, authorizationKey);
       }
     }
 
     return url;
   }
 
-  private URL getUrl(final AwsServiceCache awsservice, final DocumentRecord item,
+  private DocumentUrl getUrl(final AwsServiceCache awsservice, final DocumentRecord item,
       final String versionId, final String s3Bucket, final String s3key, final Duration duration,
       final PresignGetUrlConfig config) throws UnauthorizedException {
     S3Service s3 = awsservice.getExtension(S3Service.class);
@@ -297,7 +309,9 @@ public class DocumentIdUrlRequestHandler
       }
 
       S3PresignerService s3Service = awsservice.getExtension(S3PresignerService.class);
-      return s3Service.presignGetUrl(s3Bucket, s3key, duration, versionId, config);
+      var signed =
+          s3Service.presignGetUrlWithExpiration(s3Bucket, s3key, duration, versionId, config);
+      return new DocumentUrl(signed.url(), signed.expiresAt());
     } catch (S3Exception e) {
       throw new UnauthorizedException(
           "Unable to access bucket: '" + s3Bucket + "' and key '" + s3key + "'");
@@ -334,21 +348,21 @@ public class DocumentIdUrlRequestHandler
     return versionKey;
   }
 
-  private URL getWatermarkUrl(final AwsServiceCache awsservice,
-      final ApiAuthorization authorization, final URL sourceUrl, final Duration duration,
-      final DynamoDbKey key) throws MalformedURLException {
-    long expiration = new TimeToLiveBuilder().withDurationFromNow(duration.toSeconds()).build();
+  private DocumentUrl getWatermarkUrl(final AwsServiceCache awsservice,
+      final ApiAuthorization authorization, final DocumentUrl sourceUrl, final DynamoDbKey key)
+      throws MalformedURLException {
+    long expiration = sourceUrl.expiresAt().getEpochSecond();
     ApiAuthorizationRecord record =
         ApiAuthorizationRecord.fromApiAuthorization(authorization, key, expiration);
     DynamoDbService db = awsservice.getExtension(DynamoDbService.class);
     db.putItem(record.getAttributes());
 
-    String source = new StringToBase64Encoder().apply(sourceUrl.toString());
+    String source = new StringToBase64Encoder().apply(sourceUrl.url().toString());
     String url =
         awsservice.environment("WATERMARK_FUNCTION_URL") + "?url=" + SdkHttpUtils.urlEncode(source);
     AwsCredentials credentials = awsservice.getExtension(AwsCredentials.class);
     String signedUrl = new SignUrl("lambda", awsservice.region(), credentials).apply(url);
-    return URI.create(signedUrl).toURL();
+    return new DocumentUrl(URI.create(signedUrl).toURL(), sourceUrl.expiresAt());
   }
 
   private boolean hasWatermark(final AwsServiceCache awsservice, final String siteId,

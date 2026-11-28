@@ -3309,15 +3309,36 @@ paths:
       summary: Get document content url
       description: |-
         Returns a URL for the document's contents. Direct S3 presigned URLs expire after 48 hours by default.
+        When FormKiQ applies a duration, `expiresAt` gives the configured expiration of the returned URL.
+        External URLs returned directly omit `expiresAt`.
 
         With the Shortlinks Add-On Module, use `format=short&maxUses=1` for a single-redemption short link,
         or set `maxUses` to a larger positive integer to allow that many redemptions. Omitting `maxUses`
         permits unlimited redemptions during the short link's validity period.
 
-        For usage-limited short links, `duration` controls the short link's validity in hours.
-        Each successful redemption generates a fresh S3 presigned URL valid for 20 seconds.
+        For short links, `duration` controls the short link's validity in hours and defaults to 168 hours.
+        The response reports the short link's redemption deadline. Each successful redemption of a
+        usage-limited short link to S3 generates a fresh S3 presigned URL valid for 20 seconds.
         The S3 request must start before expiry; a download already in progress can continue afterward.
         The S3 URL itself can be reused during those 20 seconds.
+
+        Use `format=short&access=public` to create a link that anyone with the URL can open
+        without signing in. Creating a public link requires `WRITE_DOCUMENT_SHARES` on the
+        document's site in addition to normal document read access. A `shareKey` cannot
+        authorize public link creation. Omitting `access` uses the existing authenticated
+        short-link flow.
+
+        Public links support primary PNG documents up to 4 MiB stored in the FormKiQ documents
+        bucket. Artifacts, promoted artifacts, historical versions, deep links, and watermarked
+        documents are ineligible. `accelerate=true`, `bypassWatermark=true`, and `maxUses` are
+        incompatible with `access=public`. For public links, `duration` is 1 to 8,760 whole hours
+        and defaults to 168 hours.
+
+        Redeeming the issued URL on the short-link host returns the published PNG inline by
+        default. Set `inline=false` at issuance to request an attachment. The URL serves the
+        content version selected at issuance and stops serving it when the link expires, is
+        revoked, or the document is deleted. The short-link host returns `410` for a known
+        unavailable link and `404` for an unknown slug.
       x-formkiq-required-permission: READ_DOCUMENTS
       tags:
       - Documents
@@ -3330,10 +3351,9 @@ paths:
       - $ref: '#/components/parameters/shareKeyParam'
       - name: inline
         in: query
-        description: Request inline delivery. S3-backed SVG documents identified by content type or filename are always served as attachments.
+        description: Request inline delivery. Defaults to true for public short links and to false otherwise. S3-backed SVG documents identified by content type or filename are always served as attachments.
         schema:
           type: boolean
-          default: false
       - name: bypassWatermark
         in: query
         description: Allow the by pass of watermark (only allowed by GOVERN / ADMIN permissions)
@@ -3347,10 +3367,17 @@ paths:
           type: string
           enum:
           - short
+      - name: access
+        in: query
+        description: Set to `public` to allow anyone with the issued URL to open the document. Requires `format=short` and the Shortlinks Add-On Module. Omit to use the existing authenticated short-link flow.
+        schema:
+          type: string
+          enum:
+          - public
       - name: maxUses
         in: query
         required: false
-        description: Maximum number of successful short-link redemptions. Requires `format=short` and the Shortlinks Add-On Module. Set to `1` for a single redemption; omit for unlimited redemptions during the short link's validity period.
+        description: Maximum number of successful short-link redemptions. Requires `format=short` and the Shortlinks Add-On Module. Set to `1` for a single redemption. Omit for unlimited redemptions during the short link's validity period. Incompatible with `access=public`.
         schema:
           type: integer
           minimum: 1
@@ -3366,10 +3393,18 @@ paths:
               $ref: '#/components/headers/AccessControlAllowMethods'
             Access-Control-Allow-Headers:
               $ref: '#/components/headers/AccessControlAllowHeaders'
+            Cache-Control:
+              description: Public short-link issuance responses use `no-store`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/GetDocumentUrlResponse'
+        "400":
+          description: Invalid short-link parameters, Shortlinks Add-On Module unavailable, or document ineligible for public sharing.
+        "403":
+          description: The caller lacks permission to access or publicly share the document.
       security:
       - ApiAuthorization: []
       x-amazon-apigateway-integration:
@@ -6831,6 +6866,41 @@ paths:
       - ApiAuthorization: []
       x-amazon-apigateway-integration:
         $ref: '#/components/x-amazon-apigateway-integrations/lambdaApi201'
+  /documents/{documentId}/shortlinks/{slug}:
+    delete:
+      operationId: RevokeDocumentShortlink
+      summary: Revoke a public document short link
+      description: Revoke a link created with `format=short&access=public`. Requires the Shortlinks Add-On Module and `DELETE_SHORTLINKS` on the document's site.
+      x-formkiq-required-permission: DELETE_SHORTLINKS
+      tags:
+      - Shortlinks
+      parameters:
+      - $ref: '#/components/parameters/siteIdParam'
+      - $ref: '#/components/parameters/documentIdParam'
+      - name: slug
+        in: path
+        required: true
+        description: Public short-link slug returned when the link was issued.
+        schema:
+          type: string
+      responses:
+        "204":
+          description: The link is revoked. Repeated requests return 204 while the record exists.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Allow-Methods:
+              $ref: '#/components/headers/AccessControlAllowMethods'
+            Access-Control-Allow-Headers:
+              $ref: '#/components/headers/AccessControlAllowHeaders'
+        "403":
+          description: The caller lacks permission to revoke public links for the specified site.
+        "404":
+          description: The public short link was not found for the specified site and document.
+      security:
+      - ApiAuthorization: []
+      x-amazon-apigateway-integration:
+        $ref: '#/components/x-amazon-apigateway-integrations/lambdaApi200'
   /sites:
     get:
       operationId: GetSites
@@ -13073,10 +13143,30 @@ components:
         url:
           type: string
           description: Document content url
+        expiresAt:
+          type: string
+          format: date-time
+          description: UTC timestamp of the configured expiration of the returned URL.
+        shortlink:
+          $ref: '#/components/schemas/PublicDocumentShortlink'
         headers:
           type: object
           additionalProperties:
             type: object
+    PublicDocumentShortlink:
+      type: object
+      description: Link metadata returned for `access=public`.
+      required:
+      - slug
+      - access
+      properties:
+        slug:
+          type: string
+          description: Slug of the issued link. Use it to revoke the link.
+        access:
+          type: string
+          enum:
+          - public
     GetDocumentVersionsResponse:
       type: object
       properties:
@@ -15388,6 +15478,7 @@ components:
       - WRITE_SCHEMAS
       - DELETE_SCHEMAS
       - WRITE_SHORTLINKS
+      - DELETE_SHORTLINKS
       - READ_SYSTEM_MANAGEMENT
       - WRITE_SYSTEM_MANAGEMENT
       - DELETE_SYSTEM_MANAGEMENT
@@ -15467,6 +15558,7 @@ components:
       - WRITE_SCHEMAS
       - DELETE_SCHEMAS
       - WRITE_SHORTLINKS
+      - DELETE_SHORTLINKS
       - READ_SYSTEM_MANAGEMENT
       - WRITE_SYSTEM_MANAGEMENT
       - DELETE_SYSTEM_MANAGEMENT
