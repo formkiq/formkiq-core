@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import com.formkiq.aws.dynamodb.objects.Objects;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
@@ -45,6 +46,10 @@ public class ReadRequestBuilder {
 
   /** Max Batch Size. */
   private static final int MAX_BATCH_SIZE = 100;
+  /** Maximum retries for unprocessed keys returned by DynamoDB. */
+  private static final int MAX_UNPROCESSED_KEY_RETRIES = 5;
+  /** Initial backoff ceiling in milliseconds for retrying unprocessed keys. */
+  private static final int INITIAL_RETRY_DELAY_MS = 25;
   /** {@link Map} of {@link AttributeValue}. */
   private Map<String, Collection<Map<String, AttributeValue>>> items = new HashMap<>();
 
@@ -149,6 +154,9 @@ public class ReadRequestBuilder {
       BatchGetItemRequest batchReq =
           BatchGetItemRequest.builder().requestItems(requestedItems).build();
       batchResponse = dbClient.batchGetItem(batchReq);
+      if (!batchResponse.unprocessedKeys().isEmpty()) {
+        batchResponse = readUnprocessedKeys(dbClient, tableName, batchResponse);
+      }
     }
 
     return batchResponse;
@@ -170,5 +178,35 @@ public class ReadRequestBuilder {
    */
   public boolean isEmpty() {
     return this.items.isEmpty();
+  }
+
+  private BatchGetItemResponse readUnprocessedKeys(final DynamoDbClient dbClient,
+      final String tableName, final BatchGetItemResponse initialResponse) {
+    List<Map<String, AttributeValue>> processedItems =
+        new ArrayList<>(initialResponse.responses().getOrDefault(tableName, List.of()));
+    BatchGetItemResponse response = initialResponse;
+
+    for (int retry = 0; retry < MAX_UNPROCESSED_KEY_RETRIES
+        && !response.unprocessedKeys().isEmpty(); retry++) {
+      waitBeforeRetry(retry);
+      response = dbClient.batchGetItem(
+          BatchGetItemRequest.builder().requestItems(response.unprocessedKeys()).build());
+      processedItems.addAll(response.responses().getOrDefault(tableName, List.of()));
+    }
+
+    if (!response.unprocessedKeys().isEmpty()) {
+      throw new IllegalStateException("DynamoDB batch read did not process all requested keys");
+    }
+
+    return response.toBuilder().responses(Map.of(tableName, processedItems)).build();
+  }
+
+  private void waitBeforeRetry(final int retry) {
+    try {
+      Thread.sleep(ThreadLocalRandom.current().nextLong(INITIAL_RETRY_DELAY_MS << retry));
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("Interrupted while retrying DynamoDB batch read", e);
+    }
   }
 }

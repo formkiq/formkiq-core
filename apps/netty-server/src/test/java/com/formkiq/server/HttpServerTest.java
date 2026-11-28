@@ -24,22 +24,20 @@
 package com.formkiq.server;
 
 import com.formkiq.aws.dynamodb.documents.DocumentArtifact;
+import com.formkiq.testutils.api.documents.AddDocumentActionsRequestBuilder;
 import com.formkiq.testutils.api.documents.AddDocumentRequestBuilder;
+import com.formkiq.testutils.api.documents.AddDocumentUploadRequestBuilder;
 import com.formkiq.testutils.api.documents.GetDocumentContentRequestBuilder;
+import com.formkiq.testutils.api.documents.SearchDocumentRequestBuilder;
 
 import com.formkiq.aws.dynamodb.ID;
-import com.formkiq.client.api.DocumentActionsApi;
-import com.formkiq.client.api.DocumentSearchApi;
 import com.formkiq.client.api.DocumentsApi;
 import com.formkiq.client.invoker.ApiClient;
-import com.formkiq.client.model.AddAction;
-import com.formkiq.client.model.AddDocumentActionsRequest;
 import com.formkiq.client.model.AddDocumentRequest;
 import com.formkiq.client.model.AddDocumentResponse;
 import com.formkiq.client.model.DocumentActionStatus;
 import com.formkiq.client.model.DocumentActionType;
 import com.formkiq.client.model.DocumentSearch;
-import com.formkiq.client.model.DocumentSearchRequest;
 import com.formkiq.client.model.DocumentSearchResponse;
 import com.formkiq.client.model.GetDocumentActionsResponse;
 import com.formkiq.client.model.GetDocumentFulltextResponse;
@@ -78,6 +76,7 @@ import java.util.stream.Collectors;
 import static com.formkiq.aws.dynamodb.SiteIdKeyGenerator.DEFAULT_SITE_ID;
 import static com.formkiq.testutils.aws.FkqDocumentService.addDocument;
 import static com.formkiq.testutils.aws.FkqDocumentService.waitForActionsComplete;
+import static com.formkiq.testutils.aws.FkqDocumentService.uploadDocumentContent;
 import static com.formkiq.testutils.aws.FkqDocumentService.waitForDocumentContent;
 import static com.formkiq.testutils.aws.FkqDocumentService.waitForDocumentContentLength;
 import static com.formkiq.testutils.aws.FkqDocumentService.waitForDocumentFulltext;
@@ -183,15 +182,17 @@ public class HttpServerTest {
     byte[] content = Files
         .readAllBytes(Path.of("..", "lambda-api", "src", "test", "resources", "ocr", "sample.pdf"));
     String path = "sample.pdf";
-    String documentId = addDocument(this.apiClient, null, path, content, "application/pdf", null);
+    var upload = new AddDocumentUploadRequestBuilder().path(path).contentLength(content.length)
+        .submitOk(this.apiClient, null).response();
+    uploadDocumentContent(upload.getUrl(), content, "application/pdf", Map.of());
+    String documentId = upload.getDocumentId();
     waitForDocumentContent(this.apiClient, null, documentId);
 
-    DocumentActionsApi actionsApi = new DocumentActionsApi(this.apiClient);
-    AddDocumentActionsRequest req = new AddDocumentActionsRequest()
-        .addActionsItem(new AddAction().type(DocumentActionType.FULLTEXT));
+    AddDocumentActionsRequestBuilder actionsRequest =
+        new AddDocumentActionsRequestBuilder(documentId).addAction(DocumentActionType.FULLTEXT);
 
     // when
-    actionsApi.addDocumentActions(documentId, null, null, req);
+    actionsRequest.submitOk(this.apiClient, null);
 
     // then
     GetDocumentActionsResponse actions = waitForActionsComplete(this.apiClient, null, documentId);
@@ -205,7 +206,10 @@ public class HttpServerTest {
         waitForDocumentFulltext(this.apiClient, null, documentId);
     assertTrue(fulltext.getContent().contains(OCR_SAMPLE_TEXT));
 
+    // when
     DocumentSearchResponse search = waitForFulltextSearch(documentId);
+
+    // then
     assertTrue(search.getDocuments().stream()
         .anyMatch(document -> documentId.equals(document.getDocumentId())));
   }
@@ -468,14 +472,13 @@ public class HttpServerTest {
   }
 
   private DocumentSearchResponse waitForFulltextSearch(final String documentId) throws Exception {
-    DocumentSearchApi searchApi = new DocumentSearchApi(this.apiClient);
-    DocumentSearchRequest req = new DocumentSearchRequest()
+    SearchDocumentRequestBuilder request = new SearchDocumentRequestBuilder()
         .query(new DocumentSearch().text(HttpServerTest.OCR_SAMPLE_TEXT));
     DocumentSearchResponse response = null;
     boolean found = false;
 
     for (int i = 0; i < OCR_TEST_TIME && !found; i++) {
-      response = searchApi.documentSearch(req, null, null, null, null, null);
+      response = request.submitOk(this.apiClient, null).response();
       List<SearchResultDocument> documents = response.getDocuments();
       found = documents != null
           && documents.stream().anyMatch(document -> documentId.equals(document.getDocumentId()));

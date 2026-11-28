@@ -23,15 +23,14 @@
  */
 package com.formkiq.stacks.api.awstest;
 
+import com.formkiq.testutils.api.documents.AddDocumentTagRequestBuilder;
+import com.formkiq.testutils.api.documents.AddDocumentUploadRequestBuilder;
 import com.formkiq.testutils.api.documents.DeleteDocumentRequestBuilder;
+import com.formkiq.testutils.api.documents.SearchDocumentRequestBuilder;
+import com.formkiq.testutils.api.VersionRequestBuilder;
 import com.formkiq.aws.dynamodb.ID;
-import com.formkiq.client.api.DocumentSearchApi;
-import com.formkiq.client.api.DocumentTagsApi;
-import com.formkiq.client.api.SystemManagementApi;
 import com.formkiq.client.invoker.ApiClient;
 import com.formkiq.client.invoker.ApiException;
-import com.formkiq.client.model.AddDocumentTag;
-import com.formkiq.client.model.AddDocumentTagsRequest;
 import com.formkiq.client.model.DocumentSearch;
 import com.formkiq.client.model.DocumentSearchRequest;
 import com.formkiq.client.model.DocumentSearchResponse;
@@ -52,8 +51,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static com.formkiq.aws.dynamodb.objects.Objects.notNull;
-import static com.formkiq.testutils.aws.FkqDocumentService.addDocument;
-import static com.formkiq.testutils.aws.FkqDocumentService.addDocumentTag;
+import static com.formkiq.testutils.aws.FkqDocumentService.uploadDocumentContent;
 import static com.formkiq.testutils.api.ApiAsserts.assertNotTruncated;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -70,9 +68,14 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
   /** JUnit Test Timeout. */
   private static final int TEST_TIMEOUT = 20;
 
+  private String createDocument(final ApiClient client) throws ApiException {
+    return new AddDocumentUploadRequestBuilder().contentLength(0).submitOk(client, null).response()
+        .getDocumentId();
+  }
+
   private boolean isOpensearch() throws ApiException {
-    SystemManagementApi smapi = new SystemManagementApi(getApiClients(null).getFirst());
-    GetVersionResponse versions = smapi.getVersion();
+    GetVersionResponse versions =
+        new VersionRequestBuilder().submitOk(getApiClients(null).getFirst(), null).response();
     return notNull(versions.getModules()).contains("opensearch");
   }
 
@@ -86,14 +89,14 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
   public void testDocumentsSearch01() throws Exception {
     // given
     for (ApiClient client : getApiClients(null)) {
-      addDocument(client, null, null, new byte[] {}, null, null);
-      DocumentSearchApi api = new DocumentSearchApi(client);
+      createDocument(client);
 
       DocumentSearchRequest req = new DocumentSearchRequest()
           .query(new DocumentSearch().tag(new DocumentSearchTag().key("untagged")));
 
       // when
-      DocumentSearchResponse results = api.documentSearch(req, null, null, null, null, null);
+      DocumentSearchResponse results =
+          new SearchDocumentRequestBuilder().query(req).submitOk(client, null).response();
 
       // then
       List<SearchResultDocument> docs = notNull(results.getDocuments());
@@ -118,17 +121,18 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
     // given
     for (ApiClient client : getApiClients(null)) {
 
-      String documentId = addDocument(client, null, null, new byte[] {}, null, null);
-      addDocumentTag(client, null, documentId, "untagged", "true");
+      String documentId = createDocument(client);
+      new AddDocumentTagRequestBuilder(documentId).addTag("untagged", "true").submitOk(client,
+          null);
 
       DocumentSearchRequest req = new DocumentSearchRequest()
           .query(new DocumentSearch().tag(new DocumentSearchTag().key("untagged"))
               .documentIds(Collections.singletonList(documentId)));
 
-      DocumentSearchApi api = new DocumentSearchApi(client);
 
       // when
-      DocumentSearchResponse results = api.documentSearch(req, null, null, null, null, null);
+      DocumentSearchResponse results =
+          new SearchDocumentRequestBuilder().query(req).submitOk(client, null).response();
 
       // then
       List<SearchResultDocument> docs = notNull(results.getDocuments());
@@ -153,16 +157,16 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
     // given
     for (ApiClient client : getApiClients(null)) {
 
-      addDocument(client, null, null, new byte[] {}, null, null);
+      createDocument(client);
 
       DocumentSearchRequest req = new DocumentSearchRequest()
           .query(new DocumentSearch().tag(new DocumentSearchTag().key("untagged"))
               .documentIds(Collections.singletonList(ID.uuid())));
 
-      DocumentSearchApi api = new DocumentSearchApi(client);
 
       // when
-      DocumentSearchResponse results = api.documentSearch(req, null, null, null, null, null);
+      DocumentSearchResponse results =
+          new SearchDocumentRequestBuilder().query(req).submitOk(client, null).response();
 
       // then
       assertEquals(0, notNull(results.getDocuments()).size());
@@ -180,23 +184,20 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
     // given
     for (ApiClient client : getApiClients(null)) {
 
-      DocumentTagsApi tagApi = new DocumentTagsApi(client);
 
-      String documentId = addDocument(client, null, null, new byte[] {}, null, null);
-      AddDocumentTagsRequest addTagReq = new AddDocumentTagsRequest()
-          .addTagsItem(new AddDocumentTag().key("test").value("somevalue"));
-
-      tagApi.addDocumentTags(documentId, addTagReq, null, null);
+      String documentId = createDocument(client);
+      new AddDocumentTagRequestBuilder(documentId).addTag("test", "somevalue").submitOk(client,
+          null);
 
       DocumentSearchRequest req =
           new DocumentSearchRequest().responseFields(new SearchResponseFields().addTagsItem("test"))
               .query(new DocumentSearch().tag(new DocumentSearchTag().key("test").eq("somevalue"))
                   .documentIds(Collections.singletonList(documentId)));
 
-      DocumentSearchApi api = new DocumentSearchApi(client);
 
       // when
-      DocumentSearchResponse results = api.documentSearch(req, null, null, null, null, null);
+      DocumentSearchResponse results =
+          new SearchDocumentRequestBuilder().query(req).submitOk(client, null).response();
 
       // then
       List<SearchResultDocument> docs = notNull(results.getDocuments());
@@ -216,7 +217,7 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
               .documentIds(Collections.singletonList(documentId)));
 
       // when
-      results = api.documentSearch(req, null, null, null, null, null);
+      results = new SearchDocumentRequestBuilder().query(req).submitOk(client, null).response();
 
       // then
       assertEquals(0, notNull(results.getDocuments()).size());
@@ -234,22 +235,19 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
     // given
     for (ApiClient client : getApiClients(null)) {
 
-      String documentId = addDocument(client, null, null, new byte[] {}, null, null);
+      String documentId = createDocument(client);
 
-      DocumentTagsApi tagApi = new DocumentTagsApi(client);
-      AddDocumentTagsRequest addTagReq = new AddDocumentTagsRequest()
-          .addTagsItem(new AddDocumentTag().key("test").value("somevalue"));
+      new AddDocumentTagRequestBuilder(documentId).addTag("test", "somevalue").submitOk(client,
+          null);
 
-      tagApi.addDocumentTags(documentId, addTagReq, null, null);
-
-      DocumentSearchApi api = new DocumentSearchApi(client);
 
       DocumentSearchRequest req =
           new DocumentSearchRequest().query(new DocumentSearch().addDocumentIdsItem(documentId)
               .tag(new DocumentSearchTag().key("test").eqOr(List.of("somevalue"))));
 
       // when
-      DocumentSearchResponse results = api.documentSearch(req, null, null, null, null, null);
+      DocumentSearchResponse results =
+          new SearchDocumentRequestBuilder().query(req).submitOk(client, null).response();
 
       // then
       List<SearchResultDocument> docs = notNull(results.getDocuments());
@@ -265,7 +263,7 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
           .tag(new DocumentSearchTag().key("test").eqOr(List.of("somevalue2"))));
 
       // when
-      results = api.documentSearch(req, null, null, null, null, null);
+      results = new SearchDocumentRequestBuilder().query(req).submitOk(client, null).response();
 
       // then
       assertEquals(0, notNull(results.getDocuments()).size());
@@ -284,21 +282,21 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
     for (ApiClient client : getApiClients(null)) {
 
       byte[] content = "sample content".getBytes(StandardCharsets.UTF_8);
-      DocumentSearchApi api = new DocumentSearchApi(client);
-      DocumentTagsApi tagApi = new DocumentTagsApi(client);
 
       String tagKey = ID.uuid();
-      String documentId = addDocument(client, null, "data.txt", content, "text/plain", null);
-
-      AddDocumentTagsRequest addReq = new AddDocumentTagsRequest()
-          .addTagsItem(new AddDocumentTag().key(tagKey).value("somevalue"));
-      tagApi.addDocumentTags(documentId, addReq, null, null);
+      var upload = new AddDocumentUploadRequestBuilder().path("data.txt")
+          .contentLength(content.length).submitOk(client, null).response();
+      uploadDocumentContent(upload.getUrl(), content, "text/plain", Map.of());
+      String documentId = upload.getDocumentId();
+      new AddDocumentTagRequestBuilder(documentId).addTag(tagKey, "somevalue").submitOk(client,
+          null);
 
       DocumentSearchRequest req = new DocumentSearchRequest().query(
           new DocumentSearch().tag(new DocumentSearchTag().key(tagKey).addEqOrItem("somevalue")));
 
       // when
-      DocumentSearchResponse results = api.documentSearch(req, null, null, null, null, null);
+      DocumentSearchResponse results =
+          new SearchDocumentRequestBuilder().query(req).submitOk(client, null).response();
 
       // then
       List<SearchResultDocument> docs = notNull(results.getDocuments());
@@ -314,7 +312,7 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
           new DocumentSearch().tag(new DocumentSearchTag().key(tagKey).addEqOrItem("somevalue2")));
 
       // when
-      results = api.documentSearch(req, null, null, null, null, null);
+      results = new SearchDocumentRequestBuilder().query(req).submitOk(client, null).response();
 
       // then
       assertEquals(0, notNull(results.getDocuments()).size());
@@ -334,19 +332,19 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
       String tagKey = ID.uuid();
       String tagValue = "person";
 
-      String documentId = addDocument(client, null, null, new byte[] {}, null, null);
-      addDocumentTag(client, null, documentId, tagKey, tagValue);
-      documentId = addDocument(client, null, null, new byte[] {}, null, null);
-      addDocumentTag(client, null, documentId, tagKey, tagValue);
-      documentId = addDocument(client, null, null, new byte[] {}, null, null);
-      addDocumentTag(client, null, documentId, tagKey, "other");
+      String documentId = createDocument(client);
+      new AddDocumentTagRequestBuilder(documentId).addTag(tagKey, tagValue).submitOk(client, null);
+      documentId = createDocument(client);
+      new AddDocumentTagRequestBuilder(documentId).addTag(tagKey, tagValue).submitOk(client, null);
+      documentId = createDocument(client);
+      new AddDocumentTagRequestBuilder(documentId).addTag(tagKey, "other").submitOk(client, null);
 
       DocumentSearchRequest req = new DocumentSearchRequest()
           .query(new DocumentSearch().tag(new DocumentSearchTag().key(tagKey).eq(tagValue)));
-      DocumentSearchApi api = new DocumentSearchApi(client);
 
       // when
-      DocumentSearchResponse results = api.documentSearch(req, null, null, null, null, "COUNT");
+      DocumentSearchResponse results = new SearchDocumentRequestBuilder().query(req)
+          .projection("COUNT").submitOk(client, null).response();
 
       // then
       assertEquals(2, results.getCount());
@@ -374,9 +372,8 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
 
       for (ApiClient client : getApiClients(null)) {
 
-        DocumentSearchApi api = new DocumentSearchApi(client);
-
-        String documentId = addDocument(client, null, path, new byte[] {}, null, null);
+        String documentId = new AddDocumentUploadRequestBuilder().path(path).contentLength(0)
+            .submitOk(client, null).response().getDocumentId();
 
         DocumentSearchRequest req =
             new DocumentSearchRequest().query(new DocumentSearch().text(text));
@@ -386,7 +383,8 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
 
         // when
         while (o.isEmpty()) {
-          results = api.documentSearch(req, null, limit, null, null, null);
+          results = new SearchDocumentRequestBuilder().query(req).limit(limit)
+              .submitOk(client, null).response();
           o = notNull(results.getDocuments()).stream()
               .filter(d -> documentId.equals(d.getDocumentId())).findAny();
 
@@ -407,7 +405,8 @@ public class DocumentsSearchRequestTest extends AbstractAwsIntegrationTest {
 
         // then
         while (o.isPresent()) {
-          results = api.documentSearch(req, null, limit, null, null, null);
+          results = new SearchDocumentRequestBuilder().query(req).limit(limit)
+              .submitOk(client, null).response();
           o = notNull(results.getDocuments()).stream()
               .filter(d -> documentId.equals(d.getDocumentId())).findAny();
           TimeUnit.SECONDS.sleep(1);

@@ -45,6 +45,7 @@ import com.formkiq.module.lambdaservices.AwsServiceCache;
 import com.formkiq.module.typesense.TypeSenseService;
 import com.formkiq.module.typesense.TypeSenseServiceExtension;
 import com.formkiq.stacks.api.QueryRequestValidator;
+import com.formkiq.stacks.dynamodb.DocumentRecordSetToMap;
 import com.formkiq.stacks.dynamodb.DocumentSearchResult;
 import com.formkiq.stacks.dynamodb.DocumentSearchResultToMap;
 import com.formkiq.stacks.dynamodb.DocumentSearchService;
@@ -83,8 +84,6 @@ public class SearchRequestHandler implements ApiGatewayRequestHandler, ApiGatewa
 
   /** Maximum number of Document Ids that can be sent. */
   private static final int MAX_DOCUMENT_IDS = 100;
-  /** Maximum number of Documents that can be counted. */
-  private static final int MAX_DOCUMENT_COUNT = 10_000;
 
   /**
    * constructor.
@@ -144,6 +143,31 @@ public class SearchRequestHandler implements ApiGatewayRequestHandler, ApiGatewa
     return map;
   }
 
+  private void includeChildDocuments(final String siteId, final DocumentService documentService,
+      final List<Map<String, Object>> documents) {
+    Collection<String> parentIds =
+        documents.stream().filter(doc -> !Boolean.TRUE.equals(doc.get("folder")))
+            .map(doc -> (String) doc.get("documentId")).filter(java.util.Objects::nonNull)
+            .collect(Collectors.toSet());
+
+    Map<String, List<DocumentRecord>> children =
+        documentService.findChildDocuments(siteId, parentIds);
+    Map<String, List<Map<String, Object>>> responseChildren = new HashMap<>();
+
+    if (!children.isEmpty()) {
+      DocumentRecordSetToMap toMap = new DocumentRecordSetToMap();
+      children.forEach((parentId, records) -> responseChildren.put(parentId,
+          records.stream().map(toMap::apply).toList()));
+    }
+
+    documents.forEach(doc -> doc.put("documents",
+        responseChildren.getOrDefault((String) doc.get("documentId"), List.of())));
+  }
+
+  private boolean isIncludeChildDocuments(final ApiGatewayRequestEvent event) {
+    return "true".equalsIgnoreCase(event.getQueryStringParameter("includeChildDocuments"));
+  }
+
   /**
    * Merge Response Tags into Response.
    * 
@@ -157,7 +181,7 @@ public class SearchRequestHandler implements ApiGatewayRequestHandler, ApiGatewa
 
       documents.forEach(doc -> {
 
-        Collection<DocumentTag> tags = notNull(responseTags.get(doc.get("documentId")));
+        Collection<DocumentTag> tags = notNull(responseTags.get((String) doc.get("documentId")));
 
         Map<String, Object> map = new HashMap<>();
 
@@ -217,9 +241,6 @@ public class SearchRequestHandler implements ApiGatewayRequestHandler, ApiGatewa
     Pagination<DocumentSearchResult> results =
         query(awsservice, documentSearchService, siteId, q, nextToken, limit);
 
-    ApiPagination current =
-        createPagination(cacheService, event, pagination, results.getNextToken(), limit);
-
     List<DocumentSearchResult> searchResults = subList(results.getResults(), limit);
 
     Map<String, Collection<DocumentTag>> responseTags =
@@ -227,7 +248,12 @@ public class SearchRequestHandler implements ApiGatewayRequestHandler, ApiGatewa
     List<Map<String, Object>> documents =
         searchResults.stream().map(new DocumentSearchResultToMap()).toList();
     mergeResponseTags(documents, responseTags);
+    if (!documents.isEmpty() && isIncludeChildDocuments(event)) {
+      includeChildDocuments(siteId, documentService, documents);
+    }
 
+    ApiPagination current =
+        createPagination(cacheService, event, pagination, results.getNextToken(), limit);
     Map<String, Object> map = new HashMap<>();
     map.put("documents", documents);
     map.put("previous", current.getPrevious());

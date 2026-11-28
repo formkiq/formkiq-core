@@ -106,10 +106,8 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import com.formkiq.aws.dynamodb.objects.MimeType;
 import com.formkiq.aws.services.lambda.GsonUtil;
-import com.formkiq.client.api.DocumentSearchApi;
 import com.formkiq.client.api.DocumentTagsApi;
 import com.formkiq.client.api.DocumentsApi;
-import com.formkiq.client.api.PublicApi;
 import com.formkiq.client.invoker.ApiClient;
 import com.formkiq.client.invoker.ApiException;
 import com.formkiq.client.model.AddChildDocument;
@@ -119,13 +117,16 @@ import com.formkiq.client.model.AddDocumentResponse;
 import com.formkiq.client.model.AddDocumentTag;
 import com.formkiq.client.model.DocumentSearch;
 import com.formkiq.client.model.DocumentSearchMeta;
-import com.formkiq.client.model.DocumentSearchRequest;
 import com.formkiq.client.model.DocumentSearchResponse;
 import com.formkiq.client.model.GetDocumentResponse;
 import com.formkiq.client.model.GetDocumentTagsResponse;
 import com.formkiq.client.model.GetDocumentsResponse;
 import com.formkiq.client.model.UpdateDocumentRequest;
 import com.formkiq.stacks.dynamodb.config.ConfigService;
+import com.formkiq.testutils.api.documents.GetDocumentRequestBuilder;
+import com.formkiq.testutils.api.documents.GetDocumentTagsRequestBuilder;
+import com.formkiq.testutils.api.documents.PublicAddDocumentRequestBuilder;
+import com.formkiq.testutils.api.documents.SearchDocumentRequestBuilder;
 import com.formkiq.testutils.aws.AbstractAwsIntegrationTest;
 import com.google.gson.Gson;
 
@@ -778,16 +779,15 @@ public class DocumentsRequestTest extends AbstractAwsIntegrationTest {
 
       for (ApiClient client : getApiClients(null)) {
 
-        DocumentsApi api = new DocumentsApi(client);
-        PublicApi publicApi = new PublicApi(client);
-
         String content = "{\"firstName\": \"Jan\",\"lastName\": \"Doe\"}";
 
         AddDocumentRequest req = getChildDocumentRequest(content);
 
         // when
-        AddDocumentResponse response = enableEndpoint ? publicApi.publicAddDocument(req, null)
-            : new AddDocumentRequestBuilder(req).submitOk(api.getApiClient(), null).response();
+        AddDocumentResponse response = enableEndpoint
+            ? new PublicAddDocumentRequestBuilder().withAddDocumentRequest(req)
+                .submitOk(client, null).response()
+            : new AddDocumentRequestBuilder(req).submitOk(client, null).response();
 
         // then
         assertNotNull(response.getDocumentId());
@@ -811,11 +811,10 @@ public class DocumentsRequestTest extends AbstractAwsIntegrationTest {
         waitForDocumentTag(client, null, documentId, "formName");
 
         // given
-        DocumentTagsApi tagApi = new DocumentTagsApi(client);
+        GetDocumentTagsRequestBuilder documentTags = new GetDocumentTagsRequestBuilder(documentId);
 
         // when - fetch document
-        GetDocumentTagsResponse tags =
-            tagApi.getDocumentTags(documentId, null, null, null, null, null, null);
+        GetDocumentTagsResponse tags = documentTags.submitOk(client, null).response();
 
         // then
         assertNotNull(tags.getTags());
@@ -823,27 +822,33 @@ public class DocumentsRequestTest extends AbstractAwsIntegrationTest {
         assertEquals("formName", tags.getTags().getFirst().getKey());
         assertEquals("Job Application Form", tags.getTags().getFirst().getValue());
 
-        DocumentSearchApi searchApi = new DocumentSearchApi(client);
-        DocumentSearchRequest searchReq = new DocumentSearchRequest()
+        // given
+        SearchDocumentRequestBuilder search = new SearchDocumentRequestBuilder()
             .query(new DocumentSearch().meta(new DocumentSearchMeta().path(documentId)));
-        DocumentSearchResponse s =
-            searchApi.documentSearch(searchReq, null, null, null, null, null);
+        GetDocumentRequestBuilder parent =
+            new GetDocumentRequestBuilder(DocumentArtifact.of(documentId, null));
 
-        assertEquals(1, notNull(s.getDocuments()).size());
-        assertEquals(documentId, s.getDocuments().getFirst().getDocumentId());
+        // when
+        DocumentSearchResponse searchResponse = search.submitOk(client, null).response();
+        GetDocumentResponse parentDocument = parent.submitOk(client, null).response();
 
-        GetDocumentResponse documentc = api.getDocument(documentId, null, null, null);
-        assertNotNull(documentc.getDocuments());
-        assertEquals(1, documentc.getDocuments().size());
+        // then
+        assertEquals(1, notNull(searchResponse.getDocuments()).size());
+        assertEquals(documentId, searchResponse.getDocuments().getFirst().getDocumentId());
+
+        assertNotNull(parentDocument.getDocuments());
+        assertEquals(1, parentDocument.getDocuments().size());
         assertEquals(response.getDocuments().getFirst().getDocumentId(),
-            documentc.getDocuments().getFirst().getDocumentId());
+            parentDocument.getDocuments().getFirst().getDocumentId());
 
         // given
         documentId = response.getDocuments().getFirst().getDocumentId();
         assertNotNull(documentId);
 
         // when
-        GetDocumentResponse document = api.getDocument(documentId, null, null, null);
+        GetDocumentResponse document =
+            new GetDocumentRequestBuilder(DocumentArtifact.of(documentId, null))
+                .submitOk(client, null).response();
 
         // then
         assertNotNull(document);

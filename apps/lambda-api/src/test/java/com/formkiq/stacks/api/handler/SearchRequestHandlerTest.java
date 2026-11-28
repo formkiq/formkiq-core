@@ -26,7 +26,9 @@ package com.formkiq.stacks.api.handler;
 import com.formkiq.aws.dynamodb.ApiAuthorization;
 import com.formkiq.aws.dynamodb.base64.Pagination;
 import com.formkiq.aws.dynamodb.cache.CacheService;
+import com.formkiq.aws.dynamodb.documents.DocumentRecord;
 import com.formkiq.aws.services.lambda.ApiGatewayRequestEvent;
+import com.formkiq.aws.services.lambda.AuthorizationHandler;
 import com.formkiq.module.lambdaservices.AwsServiceCache;
 import com.formkiq.module.lambdaservices.ClassServiceExtension;
 import com.formkiq.stacks.dynamodb.DocumentSearchResult;
@@ -36,14 +38,17 @@ import org.junit.jupiter.api.Test;
 import com.formkiq.stacks.dynamodb.DocumentService;
 import com.google.gson.Gson;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /** Tests search response metadata without writing large DynamoDB fixtures. */
@@ -82,6 +87,67 @@ class SearchRequestHandlerTest {
     // then
     assertEquals(200, response.statusCode());
     assertEquals(Map.of("count", 7, "truncated", true), response.body());
+  }
+
+  /**
+   * Load children for the opted-in page under the search request's authorization.
+   *
+   * @param include requested child document option
+   * @throws Exception if the request fails
+   */
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"true", "false"})
+  void testSearchLoadsChildrenForOptedInPage(final String include) throws Exception {
+    // given
+    String site = "site";
+    DocumentRecord parent = DocumentRecord.builder().documentId("parent").build(site);
+    DocumentRecord beyondLimit = DocumentRecord.builder().documentId("beyond-limit").build(site);
+    DocumentRecord child = DocumentRecord.builder().documentId("child").build(site);
+    DocumentSearchService search =
+        stub(DocumentSearchService.class, (method, args) -> new Pagination<>(
+            List.of(new DocumentSearchResult(parent), new DocumentSearchResult(beyondLimit))));
+    DocumentService documents = stub(DocumentService.class, (method, args) -> {
+      assertEquals("true", include, "Only opt-in requests should load child records");
+      assertEquals("findChildDocuments", method);
+      assertEquals(site, args[0]);
+      assertEquals(Set.of("parent"), args[1]);
+      return Map.of("parent", List.of(child));
+    });
+    AuthorizationHandler authorizer = (services, request, authorization) -> {
+      throw new AssertionError("Child loading should use the search request's authorization");
+    };
+    AwsServiceCache services = new AwsServiceCache();
+    services.register(Gson.class, new ClassServiceExtension<>(new Gson()));
+    services.register(DocumentSearchService.class, new ClassServiceExtension<>(search));
+    services.register(DocumentService.class, new ClassServiceExtension<>(documents));
+    services.register(AuthorizationHandler.class, new ClassServiceExtension<>(authorizer));
+    services.register(CacheService.class,
+        new ClassServiceExtension<>(stub(CacheService.class, (method, args) -> null)));
+    ApiGatewayRequestEvent event = new ApiGatewayRequestEvent();
+    event.addQueryParameter("limit", "1");
+    if (include != null) {
+      event.addQueryParameter("includeChildDocuments", include);
+    }
+    event.setBody("{\"query\":{\"tag\":{\"key\":\"claimBatch\"}}}");
+
+    // when
+    var response =
+        new SearchRequestHandler().post(event, new ApiAuthorization().siteId(site), services);
+
+    // then
+    Map<?, ?> body = (Map<?, ?>) response.body();
+    List<?> results = (List<?>) body.get("documents");
+    assertEquals(1, results.size());
+    Map<?, ?> result = (Map<?, ?>) results.getFirst();
+    assertEquals("parent", result.get("documentId"));
+    if ("true".equals(include)) {
+      List<?> children = (List<?>) result.get("documents");
+      assertEquals(1, children.size());
+      assertEquals("child", ((Map<?, ?>) children.getFirst()).get("documentId"));
+    } else {
+      assertFalse(result.containsKey("documents"));
+    }
   }
 
   /**
