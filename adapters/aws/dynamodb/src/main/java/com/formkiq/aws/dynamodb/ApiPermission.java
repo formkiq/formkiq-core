@@ -193,6 +193,9 @@ public enum ApiPermission {
   /** Write permission for Shortlinks. */
   WRITE_SHORTLINKS(49, ApiPermissionRoleType.WRITE, ApiPermissionGroup.SHORTLINKS,
       "Create short links."),
+  /** Delete permission for Shortlinks. */
+  DELETE_SHORTLINKS(67, ApiPermissionRoleType.DELETE, ApiPermissionGroup.SHORTLINKS,
+      "Revoke public document short links."),
   /** Read permission for System Management. */
   READ_SYSTEM_MANAGEMENT(50, ApiPermissionRoleType.SYSTEM_MANAGEMENT,
       ApiPermissionGroup.SYSTEM_MANAGEMENT,
