@@ -32,10 +32,12 @@ import com.formkiq.aws.dynamodb.documents.DocumentArtifact;
 import com.formkiq.aws.dynamodb.model.DocumentMapToDocument;
 import com.formkiq.aws.services.lambda.ApiResponseStatus;
 import com.formkiq.client.invoker.ApiException;
+import com.formkiq.client.model.AddChildDocument;
 import com.formkiq.client.model.AddDocumentAttribute;
 import com.formkiq.client.model.AddDocumentAttributeStandard;
 import com.formkiq.client.model.AddDocumentTag;
 import com.formkiq.client.model.AttributeValueType;
+import com.formkiq.client.model.ChildDocument;
 import com.formkiq.client.model.DocumentSearch;
 import com.formkiq.client.model.DocumentSearchAttribute;
 import com.formkiq.client.model.DocumentSearchFilename;
@@ -66,7 +68,10 @@ import com.formkiq.aws.dynamodb.folders.FolderIndexRecord;
 import com.formkiq.testutils.api.attributes.AddAttributeRequestBuilder;
 import com.formkiq.testutils.api.documents.AddDocumentRequestBuilder;
 import com.formkiq.testutils.api.documents.AddDocumentUploadRequestBuilder;
+import com.formkiq.testutils.api.documents.GetDocumentRequestBuilder;
 import com.formkiq.testutils.api.documents.GetDocumentSyncsRequestBuilder;
+import com.formkiq.testutils.api.folders.AddFolderRequestBuilder;
+import com.formkiq.testutils.api.folders.SetFolderPermissionsRequestBuilder;
 import com.formkiq.testutils.api.opensearch.GetFulltextDocumentRequestBuilder;
 import com.formkiq.testutils.api.documents.SearchDocumentRequestBuilder;
 import com.formkiq.testutils.api.schemas.SetSchemaDocumentRequestBuilder;
@@ -86,6 +91,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.formkiq.aws.dynamodb.SiteIdKeyGenerator.DEFAULT_SITE_ID;
 import static com.formkiq.aws.dynamodb.objects.Objects.notNull;
@@ -172,6 +178,12 @@ public class DocumentsSearchRequestTest extends AbstractApiClientRequestTest {
       final List<SearchResultDocument> documents) {
     assertEquals(expected.stream().sorted().toList(),
         documents.stream().map(SearchResultDocument::getDocumentId).sorted().toList());
+  }
+
+  private Map<String, List<String>> childPathsByParent(final Stream<SearchResultDocument> results) {
+    return results
+        .collect(Collectors.toMap(SearchResultDocument::getDocumentId, document -> document
+            .getDocuments().stream().map(ChildDocument::getPath).sorted().toList()));
   }
 
   private String createIndexedDocument(final String siteId, final String path) throws Exception {
@@ -577,6 +589,68 @@ public class DocumentsSearchRequestTest extends AbstractApiClientRequestTest {
       assertEquals(1, map.size());
       assertEquals("12345", String.join(",", notNull(map.get("playerId").getStringValues())));
     }
+  }
+
+  /**
+   * Embedded children follow attribute search metadata visibility and parent pagination.
+   *
+   * @throws ApiException if fixture creation or a request fails
+   */
+  @Test
+  public void testSearchChildrenFollowAttributeSearchVisibility() throws ApiException {
+    // given
+    String siteId = ID.uuid();
+    String folder = "private";
+    setBearerToken(new String[] {siteId, "Admins"});
+    new AddFolderRequestBuilder().path(folder).submitOk(client, siteId);
+    new SetFolderPermissionsRequestBuilder().path(folder).addReadRole("private-reviewer")
+        .submitOk(client, siteId);
+    String attributeKey = "claimBatch";
+    String parentValue = "parent";
+    String childValue = "child";
+    String notesPath = folder + "/notes.txt";
+    addAttribute(siteId, attributeKey);
+    AddDocumentAttribute childAttribute = new AddDocumentAttribute(
+        new AddDocumentAttributeStandard().key(attributeKey).stringValue(childValue));
+    String parentId =
+        new AddDocumentRequestBuilder().content("claim").addAttribute(attributeKey, parentValue)
+            .addChildDocument(new AddChildDocument().path("report.txt").content("report"))
+            .addChildDocument(new AddChildDocument().path("evidence.txt").content("evidence"))
+            .addChildDocument(new AddChildDocument().path(notesPath).content("notes")
+                .addAttributesItem(childAttribute))
+            .submitOk(client, siteId).response().getDocumentId();
+    String childlessId =
+        new AddDocumentRequestBuilder().content("claim").addAttribute(attributeKey, parentValue)
+            .submitOk(client, siteId).response().getDocumentId();
+    setBearerToken(siteId, true);
+    SearchDocumentRequestBuilder childSearch = new SearchDocumentRequestBuilder()
+        .attribute(new DocumentSearchAttribute().key(attributeKey).eq(childValue));
+    SearchDocumentRequestBuilder request = new SearchDocumentRequestBuilder()
+        .attribute(new DocumentSearchAttribute().key(attributeKey).eq(parentValue))
+        .includeChildDocuments(true);
+    Map<String, List<String>> expected =
+        Map.of(parentId, List.of("evidence.txt", notesPath, "report.txt"), childlessId, List.of());
+
+    // when
+    List<SearchResultDocument> childMatches = childSearch.getDocuments(client, siteId);
+    List<SearchResultDocument> together = request.getDocuments(client, siteId);
+    DocumentSearchResponse first = request.limit("1").submitOk(client, siteId).response();
+
+    // then
+    assertEquals(List.of(notesPath),
+        childMatches.stream().map(SearchResultDocument::getPath).toList());
+    assertEquals(expected, childPathsByParent(together.stream()));
+    assertEquals(1, first.getDocuments().size());
+    assertNotNull(first.getNext());
+
+    // when
+    DocumentSearchResponse second =
+        request.next(first.getNext()).submitOk(client, siteId).response();
+
+    // then
+    assertEquals(1, second.getDocuments().size());
+    assertEquals(expected, childPathsByParent(
+        Stream.concat(first.getDocuments().stream(), second.getDocuments().stream())));
   }
 
   /**
@@ -1123,6 +1197,40 @@ public class DocumentsSearchRequestTest extends AbstractApiClientRequestTest {
       // then
       assertEquals(0, notNull(response.getDocuments()).size());
     }
+  }
+
+  /**
+   * Include the same child documents as a direct lookup when explicitly requested.
+   *
+   * @throws ApiException if fixture creation or a request fails
+   */
+  @Test
+  public void testSearchIncludesChildDocumentsWhenRequested() throws ApiException {
+    // given
+    String siteId = ID.uuid();
+    setBearerToken(siteId);
+    String tagKey = "claimBatch";
+    String tagValue = ID.uuid();
+    String parentId = new AddDocumentRequestBuilder().content("claim").contentType("text/plain")
+        .addTag(tagKey, tagValue)
+        .addChildDocument(new AddChildDocument().path("incident-report.txt")
+            .content("incident report").contentType("text/plain"))
+        .submitOk(client, siteId).response().getDocumentId();
+    List<ChildDocument> expectedChildren =
+        new GetDocumentRequestBuilder(DocumentArtifact.of(parentId, null)).submitOk(client, siteId)
+            .response().getDocuments();
+    SearchDocumentRequestBuilder request = new SearchDocumentRequestBuilder()
+        .query(new DocumentSearch().tag(new DocumentSearchTag().key(tagKey).eq(tagValue)))
+        .includeChildDocuments(true);
+
+    // when
+    DocumentSearchResponse response = request.submitOk(client, siteId).response();
+
+    // then
+    assertEquals(1, expectedChildren.size(), "Direct lookup should return the fixture child");
+    assertDocumentIds(List.of(parentId), response.getDocuments());
+    assertEquals(expectedChildren, response.getDocuments().getFirst().getDocuments(),
+        "Search should include the child document returned by direct lookup");
   }
 
   /**

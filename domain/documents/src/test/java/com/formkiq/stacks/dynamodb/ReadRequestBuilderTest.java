@@ -25,6 +25,7 @@ package com.formkiq.stacks.dynamodb;
 
 import static com.formkiq.testutils.aws.DynamoDbExtension.DOCUMENTS_TABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -42,6 +43,9 @@ import com.formkiq.testutils.aws.DynamoDbExtension;
 import com.formkiq.testutils.aws.DynamoDbTestServices;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.BatchGetItemRequest;
+import software.amazon.awssdk.services.dynamodb.model.BatchGetItemResponse;
+import software.amazon.awssdk.services.dynamodb.model.KeysAndAttributes;
 
 /**
  * 
@@ -150,5 +154,35 @@ public class ReadRequestBuilderTest implements DbKeys {
 
     // then
     assertEquals(1, items.get(DOCUMENTS_TABLE).size());
+  }
+
+  /** Batch reads retain completed items and retry only keys DynamoDB did not process. */
+  @Test
+  void testRetriesUnprocessedKeys() {
+    // given
+    var first = Map.of(PK, AttributeValue.fromS("data"), SK, AttributeValue.fromS("first"));
+    var second = Map.of(PK, AttributeValue.fromS("data"), SK, AttributeValue.fromS("second"));
+    var unprocessed = Map.of(DOCUMENTS_TABLE, KeysAndAttributes.builder().keys(second).build());
+    List<BatchGetItemRequest> requests = new ArrayList<>();
+    DynamoDbClient client =
+        (DynamoDbClient) Proxy.newProxyInstance(DynamoDbClient.class.getClassLoader(),
+            new Class<?>[] {DynamoDbClient.class}, (proxy, method, args) -> {
+              requests.add((BatchGetItemRequest) args[0]);
+              return requests.size() == 1
+                  ? BatchGetItemResponse.builder()
+                      .responses(Map.of(DOCUMENTS_TABLE, List.of(first)))
+                      .unprocessedKeys(unprocessed).build()
+                  : BatchGetItemResponse.builder()
+                      .responses(Map.of(DOCUMENTS_TABLE, List.of(second))).build();
+            });
+    var builder = new ReadRequestBuilder().append(DOCUMENTS_TABLE, List.of(first, second));
+
+    // when
+    var results = builder.batchReadItems(client, new BatchGetConfig());
+
+    // then
+    assertEquals(Map.of(DOCUMENTS_TABLE, List.of(first, second)), results);
+    assertEquals(2, requests.size());
+    assertEquals(unprocessed, requests.getLast().requestItems());
   }
 }

@@ -64,6 +64,14 @@ paths:
               - DOCUMENTS
               - COUNT
             default: DOCUMENTS
+        - name: includeChildDocuments
+          in: query
+          description: |-
+            Set to `true` to include each result's direct child documents from the selected site in its nested `documents` array.
+            Applies to the `DOCUMENTS` projection. Pagination applies to the top-level search results.
+          schema:
+            type: boolean
+            default: false
       requestBody:
         required: true
         content:
@@ -178,6 +186,21 @@ paths:
                 Documents:
                   value:
                     documents: []
+                DocumentsWithChildren:
+                  summary: Search results with includeChildDocuments=true
+                  value:
+                    documents:
+                      - documentId: claim-101
+                        path: claim-101.txt
+                        documents:
+                          - documentId: report-101
+                            path: incident-report.txt
+                            contentType: text/plain
+                            belongsToDocumentId: claim-101
+                      - documentId: claim-102
+                        path: claim-102.txt
+                        documents: []
+                    truncated: false
                 Count:
                   value:
                     count: 10000
@@ -782,6 +805,13 @@ components:
         belongsToDocumentId:
           type: "string"
           description: "Parent Document Identifier"
+        documents:
+          type: array
+          description: |-
+            Direct child documents from the selected site. Included when `POST /search` uses `includeChildDocuments=true`.
+            An empty array indicates that the result has no children in the selected site.
+          items:
+            $ref: "#/components/schemas/ChildDocument"
         matchedAttribute:
           $ref: "#/components/schemas/DocumentSearchMatchAttribute"
         matchedTag:

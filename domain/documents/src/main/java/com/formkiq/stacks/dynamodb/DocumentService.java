@@ -262,6 +262,15 @@ public interface DocumentService {
   boolean existsDocumentAttribute(String siteId, DocumentArtifact document, String attributeKey);
 
   /**
+   * Find direct child documents for a page of parent documents.
+   *
+   * @param siteId site identifier
+   * @param parentIds parent document identifiers, with duplicates allowed
+   * @return children grouped by parent identifier in child link order
+   */
+  Map<String, List<DocumentRecord>> findChildDocuments(String siteId, Collection<String> parentIds);
+
+  /**
    * Find {@link DocumentRecord}.
    *
    * @param siteId Optional Grouping siteId
