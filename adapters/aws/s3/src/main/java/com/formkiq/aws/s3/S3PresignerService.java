@@ -26,6 +26,8 @@ package com.formkiq.aws.s3;
 import java.net.URL;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
@@ -35,7 +37,6 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
-import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedUploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
@@ -47,6 +48,15 @@ import static software.amazon.awssdk.utils.StringUtils.isEmpty;
  * Class to handle S3 Presigned Urls.
  */
 public class S3PresignerService {
+
+  /**
+   * A presigned URL and the expiration configured in its signature.
+   *
+   * @param url signed URL
+   * @param expiresAt signature expiration
+   */
+  public record PresignedUrl(URL url, Instant expiresAt) {
+  }
 
   /** {@link S3ConnectionBuilder}. */
   private final S3PresignerConnectionBuilder builder;
@@ -106,7 +116,21 @@ public class S3PresignerService {
    */
   public URL presignGetUrl(final String bucket, final String key, final Duration duration,
       final String versionId, final PresignGetUrlConfig config) {
+    return presignGetUrlWithExpiration(bucket, key, duration, versionId, config).url();
+  }
 
+  /**
+   * Generate a presigned GET URL and its expiration.
+   *
+   * @param bucket target bucket
+   * @param key object key
+   * @param duration signature lifetime
+   * @param versionId optional object version
+   * @param config GET options
+   * @return signed URL and expiration
+   */
+  public PresignedUrl presignGetUrlWithExpiration(final String bucket, final String key,
+      final Duration duration, final String versionId, final PresignGetUrlConfig config) {
     if (config.accelerate()) {
       validateAcceleration(bucket);
     }
@@ -123,8 +147,8 @@ public class S3PresignerService {
       GetObjectPresignRequest getRequest = GetObjectPresignRequest.builder()
           .signatureDuration(duration).getObjectRequest(getObjectRequest).build();
 
-      PresignedGetObjectRequest req = signer.presignGetObject(getRequest);
-      return req.url();
+      var request = signer.presignGetObject(getRequest);
+      return new PresignedUrl(request.url(), request.expiration().truncatedTo(ChronoUnit.SECONDS));
     }
   }
 
