@@ -7,7 +7,12 @@ paths:
     post:
       operationId: AddShortlink
       summary: Add shortlink
-      description: Create a shortlink for a target URL
+      description: |-
+        Create a short link for exactly one target, either `targetUrl` or `document`.
+        URL targets redirect anonymously from `/s/{slug}` to the stored URL.
+        Document targets redirect from `/s/{slug}` to the JWT API's
+        `/shortlinks/documents/{slug}/url` endpoint, where the caller must supply a valid JWT.
+        Creating a document link also requires read access to the specified document.
       x-formkiq-required-permission: WRITE_SHORTLINKS
       tags:
         - Shortlinks
@@ -32,7 +37,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AddShortlinkResponse'
         '400':
-          description: 400 OK
+          description: Invalid request. Supply exactly one of targetUrl or document.
           content:
             application/json:
               schema:
@@ -43,28 +48,67 @@ paths:
         $ref: "#/components/x-amazon-apigateway-integrations/lambdaApi201"
 
   #@overlay/match missing_ok=True
-  /documents/{documentId}/shortlinks/{slug}:
-    delete:
-      operationId: RevokeDocumentShortlink
-      summary: Revoke a public document short link
+  /shortlinks/documents/{slug}/url:
+    get:
+      operationId: ResolveDocumentShortlink
+      summary: Resolve an authenticated document short link
       description: >-
-        Revoke a link created with `format=short&access=public`. Requires the Shortlinks Add-On Module
-        and `DELETE_SHORTLINKS` on the document's site.
+        Resolve the stored document target and return a fresh document download URL.
+        Requires authentication and READ_DOCUMENTS on the stored document's site.
+        Document access is checked before returning the URL. The site, document, and optional
+        artifact are taken from the short-link record. Fetch the returned URL in a separate request.
+      x-formkiq-required-permission: READ_DOCUMENTS
+      tags:
+        - Shortlinks
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: Slug of a short link created with a document target.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Document download URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetDocumentUrlResponse'
+        '401':
+          description: Authentication is required.
+        '403':
+          description: The caller lacks read access to the stored document.
+        '404':
+          description: The document short link or its target was not found.
+        '410':
+          description: The link has expired or reached its redemption limit.
+      security:
+      - ApiAuthorization: []
+      x-amazon-apigateway-integration:
+        $ref: "#/components/x-amazon-apigateway-integrations/lambdaApi200"
+
+  #@overlay/match missing_ok=True
+  /shortlinks/{slug}:
+    delete:
+      operationId: DeleteShortlink
+      summary: Delete a short link
+      description: >-
+        Delete a short link by slug, including URL and document targets.
+        Requires the Shortlinks Add-On Module and `DELETE_SHORTLINKS` on the link's site.
       x-formkiq-required-permission: DELETE_SHORTLINKS
       tags:
         - Shortlinks
       parameters:
         - $ref: '#/components/parameters/siteIdParam'
-        - $ref: '#/components/parameters/documentIdParam'
         - name: slug
           in: path
           required: true
-          description: Public short-link slug returned when the link was issued.
+          description: Slug of the URL or document short link to delete.
           schema:
             type: string
       responses:
         '204':
-          description: The link is revoked. Repeated requests return 204 while the record exists.
+          description: The short-link record was deleted. Further resolution returns 404.
           headers:
             Access-Control-Allow-Origin:
               $ref: '#/components/headers/AccessControlAllowOrigin'
@@ -73,9 +117,9 @@ paths:
             Access-Control-Allow-Headers:
               $ref: '#/components/headers/AccessControlAllowHeaders'
         '403':
-          description: The caller lacks permission to revoke public links for the specified site.
+          description: The caller lacks permission to delete short links for the specified site.
         '404':
-          description: The public short link was not found for the specified site and document.
+          description: The short link was not found for the specified site.
       security:
       - ApiAuthorization: []
       x-amazon-apigateway-integration:
@@ -86,16 +130,45 @@ components:
     #@overlay/match missing_ok=True
     AddShortlinkRequest:
       type: "object"
+      description: Supply exactly one of targetUrl or document.
       required:
-        - targetUrl
         - slug
+      oneOf:
+        - required:
+            - targetUrl
+        - required:
+            - document
       properties:
         targetUrl:
           type: "string"
-          description: "Target URL for the shortlink"
+          description: URL to redirect to anonymously. Mutually exclusive with document.
+        document:
+          $ref: '#/components/schemas/ShortlinkDocumentTarget'
         slug:
           type: "string"
           description: "Shortlink slug"
+      example:
+        slug: signed-contract
+        document:
+          siteId: customer
+          documentId: doc-123
+
+    #@overlay/match missing_ok=True
+    ShortlinkDocumentTarget:
+      type: object
+      description: Document identity resolved after authentication. Mutually exclusive with targetUrl.
+      required:
+        - documentId
+      properties:
+        siteId:
+          type: string
+          description: Site containing the document. Omit for the default site.
+        documentId:
+          type: string
+          description: Document identifier.
+        artifactId:
+          type: string
+          description: Optional artifact identifier.
     #@overlay/match missing_ok=True
     AddShortlinkResponse:
       type: "object"
@@ -103,3 +176,5 @@ components:
         url:
           type: "string"
           description: "Shortlink URL"
+        shortlink:
+          $ref: '#/components/schemas/DocumentShortlink'
