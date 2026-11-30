@@ -3316,29 +3316,18 @@ paths:
         or set `maxUses` to a larger positive integer to allow that many redemptions. Omitting `maxUses`
         permits unlimited redemptions during the short link's validity period.
 
-        For short links, `duration` controls the short link's validity in hours and defaults to 168 hours.
-        The response reports the short link's redemption deadline. Each successful redemption of a
+        For URL short links, `duration` defaults to 168 hours. The response reports
+        the configured redemption deadline in `expiresAt` and includes `shortlink` metadata
+        with the issued slug and access mode. Each successful redemption of a
         usage-limited short link to S3 generates a fresh S3 presigned URL valid for 20 seconds.
         The S3 request must start before expiry; a download already in progress can continue afterward.
         The S3 URL itself can be reused during those 20 seconds.
 
-        Use `format=short&access=public` to create a link that anyone with the URL can open
-        without signing in. Creating a public link requires `WRITE_DOCUMENT_SHARES` on the
-        document's site in addition to normal document read access. A `shareKey` cannot
-        authorize public link creation. Omitting `access` uses the existing authenticated
-        short-link flow.
-
-        Public links support primary PNG documents up to 4 MiB stored in the FormKiQ documents
-        bucket. Artifacts, promoted artifacts, historical versions, deep links, and watermarked
-        documents are ineligible. `accelerate=true`, `bypassWatermark=true`, and `maxUses` are
-        incompatible with `access=public`. For public links, `duration` is 1 to 8,760 whole hours
-        and defaults to 168 hours.
-
-        Redeeming the issued URL on the short-link host returns the published PNG inline by
-        default. Set `inline=false` at issuance to request an attachment. The URL serves the
-        content version selected at issuance and stops serving it when the link expires, is
-        revoked, or the document is deleted. The short-link host returns `410` for a known
-        unavailable link and `404` for an unknown slug.
+        Short-link creation requires the caller's normal document authorization.
+        The issued URL redirects anonymously from `/s/{slug}` using the existing URL-shortening
+        behavior. To require authentication at resolution, create a short link through
+        `POST /shortlinks` with a `document` target. Its `/s/{slug}` URL redirects to
+        `/shortlinks/documents/{slug}/url` on the JWT API.
       x-formkiq-required-permission: READ_DOCUMENTS
       tags:
       - Documents
@@ -3351,9 +3340,10 @@ paths:
       - $ref: '#/components/parameters/shareKeyParam'
       - name: inline
         in: query
-        description: Request inline delivery. Defaults to true for public short links and to false otherwise. S3-backed SVG documents identified by content type or filename are always served as attachments.
+        description: Request inline delivery. S3-backed SVG documents identified by content type or filename are always served as attachments.
         schema:
           type: boolean
+          default: false
       - name: bypassWatermark
         in: query
         description: Allow the by pass of watermark (only allowed by GOVERN / ADMIN permissions)
@@ -3367,17 +3357,10 @@ paths:
           type: string
           enum:
           - short
-      - name: access
-        in: query
-        description: Set to `public` to allow anyone with the issued URL to open the document. Requires `format=short` and the Shortlinks Add-On Module. Omit to use the existing authenticated short-link flow.
-        schema:
-          type: string
-          enum:
-          - public
       - name: maxUses
         in: query
         required: false
-        description: Maximum number of successful short-link redemptions. Requires `format=short` and the Shortlinks Add-On Module. Set to `1` for a single redemption. Omit for unlimited redemptions during the short link's validity period. Incompatible with `access=public`.
+        description: Maximum number of successful short-link redemptions. Requires `format=short` and the Shortlinks Add-On Module. Set to `1` for a single redemption. Omit for unlimited redemptions during the short link's validity period.
         schema:
           type: integer
           minimum: 1
@@ -3394,7 +3377,7 @@ paths:
             Access-Control-Allow-Headers:
               $ref: '#/components/headers/AccessControlAllowHeaders'
             Cache-Control:
-              description: Public short-link issuance responses use `no-store`.
+              description: Short-link issuance responses use `no-store`.
               schema:
                 type: string
           content:
@@ -3402,9 +3385,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/GetDocumentUrlResponse'
         "400":
-          description: Invalid short-link parameters, Shortlinks Add-On Module unavailable, or document ineligible for public sharing.
+          description: Invalid short-link parameters or Shortlinks Add-On Module unavailable.
         "403":
-          description: The caller lacks permission to access or publicly share the document.
+          description: The caller lacks permission to access the document.
       security:
       - ApiAuthorization: []
       x-amazon-apigateway-integration:
@@ -6832,7 +6815,12 @@ paths:
     post:
       operationId: AddShortlink
       summary: Add shortlink
-      description: Create a shortlink for a target URL
+      description: |-
+        Create a short link for exactly one target, either `targetUrl` or `document`.
+        URL targets redirect anonymously from `/s/{slug}` to the stored URL.
+        Document targets redirect from `/s/{slug}` to the JWT API's
+        `/shortlinks/documents/{slug}/url` endpoint, where the caller must supply a valid JWT.
+        Creating a document link also requires read access to the specified document.
       x-formkiq-required-permission: WRITE_SHORTLINKS
       tags:
       - Shortlinks
@@ -6857,7 +6845,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AddShortlinkResponse'
         "400":
-          description: 400 OK
+          description: Invalid request. Supply exactly one of targetUrl or document.
           content:
             application/json:
               schema:
@@ -6866,26 +6854,59 @@ paths:
       - ApiAuthorization: []
       x-amazon-apigateway-integration:
         $ref: '#/components/x-amazon-apigateway-integrations/lambdaApi201'
-  /documents/{documentId}/shortlinks/{slug}:
+  /shortlinks/documents/{slug}/url:
+    get:
+      operationId: ResolveDocumentShortlink
+      summary: Resolve an authenticated document short link
+      description: Resolve the stored document target and return a fresh document download URL. Requires authentication and READ_DOCUMENTS on the stored document's site. Document access is checked before returning the URL. The site, document, and optional artifact are taken from the short-link record. Fetch the returned URL in a separate request.
+      x-formkiq-required-permission: READ_DOCUMENTS
+      tags:
+      - Shortlinks
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        description: Slug of a short link created with a document target.
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Document download URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetDocumentUrlResponse'
+        "401":
+          description: Authentication is required.
+        "403":
+          description: The caller lacks read access to the stored document.
+        "404":
+          description: The document short link or its target was not found.
+        "410":
+          description: The link has expired or reached its redemption limit.
+      security:
+      - ApiAuthorization: []
+      x-amazon-apigateway-integration:
+        $ref: '#/components/x-amazon-apigateway-integrations/lambdaApi200'
+  /shortlinks/{slug}:
     delete:
-      operationId: RevokeDocumentShortlink
-      summary: Revoke a public document short link
-      description: Revoke a link created with `format=short&access=public`. Requires the Shortlinks Add-On Module and `DELETE_SHORTLINKS` on the document's site.
+      operationId: DeleteShortlink
+      summary: Delete a short link
+      description: Delete a short link by slug, including URL and document targets. Requires the Shortlinks Add-On Module and `DELETE_SHORTLINKS` on the link's site.
       x-formkiq-required-permission: DELETE_SHORTLINKS
       tags:
       - Shortlinks
       parameters:
       - $ref: '#/components/parameters/siteIdParam'
-      - $ref: '#/components/parameters/documentIdParam'
       - name: slug
         in: path
         required: true
-        description: Public short-link slug returned when the link was issued.
+        description: Slug of the URL or document short link to delete.
         schema:
           type: string
       responses:
         "204":
-          description: The link is revoked. Repeated requests return 204 while the record exists.
+          description: The short-link record was deleted. Further resolution returns 404.
           headers:
             Access-Control-Allow-Origin:
               $ref: '#/components/headers/AccessControlAllowOrigin'
@@ -6894,9 +6915,9 @@ paths:
             Access-Control-Allow-Headers:
               $ref: '#/components/headers/AccessControlAllowHeaders'
         "403":
-          description: The caller lacks permission to revoke public links for the specified site.
+          description: The caller lacks permission to delete short links for the specified site.
         "404":
-          description: The public short link was not found for the specified site and document.
+          description: The short link was not found for the specified site.
       security:
       - ApiAuthorization: []
       x-amazon-apigateway-integration:
@@ -13148,14 +13169,14 @@ components:
           format: date-time
           description: UTC timestamp of the configured expiration of the returned URL.
         shortlink:
-          $ref: '#/components/schemas/PublicDocumentShortlink'
+          $ref: '#/components/schemas/DocumentShortlink'
         headers:
           type: object
           additionalProperties:
             type: object
-    PublicDocumentShortlink:
+    DocumentShortlink:
       type: object
-      description: Link metadata returned for `access=public`.
+      description: Slug and access mode returned when a short link is created. URL targets use public access and document targets require authentication.
       required:
       - slug
       - access
@@ -13166,6 +13187,7 @@ components:
         access:
           type: string
           enum:
+          - authenticated
           - public
     GetDocumentVersionsResponse:
       type: object
@@ -15477,6 +15499,7 @@ components:
       - READ_SCHEMAS
       - WRITE_SCHEMAS
       - DELETE_SCHEMAS
+      - READ_SHORTLINKS
       - WRITE_SHORTLINKS
       - DELETE_SHORTLINKS
       - READ_SYSTEM_MANAGEMENT
@@ -15557,6 +15580,7 @@ components:
       - READ_SCHEMAS
       - WRITE_SCHEMAS
       - DELETE_SCHEMAS
+      - READ_SHORTLINKS
       - WRITE_SHORTLINKS
       - DELETE_SHORTLINKS
       - READ_SYSTEM_MANAGEMENT
@@ -16659,22 +16683,51 @@ components:
             $ref: '#/components/schemas/UserSharePermission'
     AddShortlinkRequest:
       type: object
+      description: Supply exactly one of targetUrl or document.
       required:
-      - targetUrl
       - slug
+      oneOf:
+      - required:
+        - targetUrl
+      - required:
+        - document
       properties:
         targetUrl:
           type: string
-          description: Target URL for the shortlink
+          description: URL to redirect to anonymously. Mutually exclusive with document.
+        document:
+          $ref: '#/components/schemas/ShortlinkDocumentTarget'
         slug:
           type: string
           description: Shortlink slug
+      example:
+        slug: signed-contract
+        document:
+          siteId: customer
+          documentId: doc-123
+    ShortlinkDocumentTarget:
+      type: object
+      description: Document identity resolved after authentication. Mutually exclusive with targetUrl.
+      required:
+      - documentId
+      properties:
+        siteId:
+          type: string
+          description: Site containing the document. Omit for the default site.
+        documentId:
+          type: string
+          description: Document identifier.
+        artifactId:
+          type: string
+          description: Optional artifact identifier.
     AddShortlinkResponse:
       type: object
       properties:
         url:
           type: string
           description: Shortlink URL
+        shortlink:
+          $ref: '#/components/schemas/DocumentShortlink'
     OpaPolicyAttributeEq:
       type: object
       description: Attribute EQ criteria

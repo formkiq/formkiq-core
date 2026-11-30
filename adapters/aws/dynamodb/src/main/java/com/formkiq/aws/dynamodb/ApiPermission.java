@@ -190,6 +190,9 @@ public enum ApiPermission {
   /** Delete permission for Schemas. */
   DELETE_SCHEMAS(48, ApiPermissionRoleType.DELETE, ApiPermissionGroup.SCHEMAS,
       "Delete schemas and their attribute definitions."),
+  /** Read permission for Shortlinks. */
+  READ_SHORTLINKS(68, ApiPermissionRoleType.READ, ApiPermissionGroup.SHORTLINKS,
+      "Resolve authenticated document short links."),
   /** Write permission for Shortlinks. */
   WRITE_SHORTLINKS(49, ApiPermissionRoleType.WRITE, ApiPermissionGroup.SHORTLINKS,
       "Create short links."),

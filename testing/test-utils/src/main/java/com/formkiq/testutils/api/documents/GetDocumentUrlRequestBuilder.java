@@ -49,9 +49,6 @@ public class GetDocumentUrlRequestBuilder implements HttpRequestBuilder<GetDocum
   /** Optional duration query parameter. */
   private Integer duration;
 
-  /** Optional short-link access mode. */
-  private String access;
-
   /** Optional maximum number of short-link redemptions. */
   private Integer maxUses;
 
@@ -87,17 +84,6 @@ public class GetDocumentUrlRequestBuilder implements HttpRequestBuilder<GetDocum
    */
   public GetDocumentUrlRequestBuilder accelerate(final Boolean enabled) {
     this.accelerate = enabled;
-    return this;
-  }
-
-  /**
-   * Select the short-link access mode.
-   *
-   * @param value Access mode
-   * @return this builder
-   */
-  public GetDocumentUrlRequestBuilder access(final String value) {
-    this.access = value;
     return this;
   }
 
@@ -170,7 +156,7 @@ public class GetDocumentUrlRequestBuilder implements HttpRequestBuilder<GetDocum
     return executeApiCall(
         () -> new DocumentsApi(apiClient).getDocumentUrl(this.document.documentId(), siteId,
             this.document.artifactId(), this.versionKey, this.duration, this.shareKey, this.inline,
-            this.bypassWatermark, urlFormat, this.access, this.maxUses, this.accelerate));
+            this.bypassWatermark, urlFormat, this.maxUses, this.accelerate));
   }
 
   /**

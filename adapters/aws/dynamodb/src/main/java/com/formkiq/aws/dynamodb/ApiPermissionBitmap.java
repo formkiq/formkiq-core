@@ -39,8 +39,8 @@ final class ApiPermissionBitmap {
   private enum Version {
     /** Original permission catalog. */
     V1("v1:", 66),
-    /** Adds the permission to revoke public document short links. */
-    V2("v2:", 67);
+    /** Adds the permissions to resolve and revoke document short links. */
+    V2("v2:", 68);
 
     /** Wire-format prefix. */
     private final String prefix;
@@ -112,7 +112,9 @@ final class ApiPermissionBitmap {
                 .requireNonNull(permission, "permission must not be null").getBitmapIndex())
             .toArray();
     int highestIndex = Arrays.stream(indices).max().orElse(0);
-    Version version = highestIndex <= Version.V1.maxIndex ? Version.V1 : Version.V2;
+    Version version = Arrays.stream(Version.values()).filter(v -> highestIndex <= v.maxIndex)
+        .findFirst().orElseThrow(() -> new IllegalArgumentException(
+            "Permission is absent from the supported bitmap catalogs"));
     byte[] bitmap = new byte[version.byteCount];
     for (int index : indices) {
       if (index < 0 || index > version.maxIndex) {

@@ -724,6 +724,7 @@ public class DocumentIdUrlRequestHandlerTest extends AbstractApiClientRequestTes
       assertNotNull(resp);
       assertNotNull(resp.getUrl());
       assertTrue(resp.getUrl().contains("/artifacts/"));
+      assertEquals(artifactId, resp.getArtifactId());
       assertS3Url(resp, siteId, documentId, artifactId);
     }
   }
@@ -756,7 +757,9 @@ public class DocumentIdUrlRequestHandlerTest extends AbstractApiClientRequestTes
   }
 
   /**
-   * Get /documents/{documentId}/url request using short format.
+   * Reject URL short links when the module is disabled.
+   *
+   * @throws ApiException if fixture creation fails
    */
   @Test
   public void testHandleGetDocumentShortFormat01() throws ApiException {
