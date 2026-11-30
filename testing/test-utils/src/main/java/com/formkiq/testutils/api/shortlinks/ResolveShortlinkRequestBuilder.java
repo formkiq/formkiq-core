@@ -31,6 +31,7 @@ import com.formkiq.testutils.api.ApiHttpResponse;
 import com.formkiq.testutils.api.HttpRequestBuilder;
 
 import java.io.IOException;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +44,10 @@ public class ResolveShortlinkRequestBuilder implements HttpRequestBuilder<HttpRe
   private static final int ERROR_STATUS = 400;
   /** Shortlink slug. */
   private final String slug;
+  /** Path and query of an issued document short link, when supplied. */
+  private final URI documentUrl;
+  /** Authorization header used for redemption. */
+  private final String authorization;
 
   /**
    * Constructor.
@@ -51,17 +56,34 @@ public class ResolveShortlinkRequestBuilder implements HttpRequestBuilder<HttpRe
    */
   public ResolveShortlinkRequestBuilder(final String shortlinkSlug) {
     this.slug = shortlinkSlug;
+    this.documentUrl = null;
+    this.authorization = "dummy";
+  }
+
+  /**
+   * Resolve an issued document short link with a test caller's credentials.
+   *
+   * @param url issued short-link URL
+   * @param token authorization header
+   */
+  public ResolveShortlinkRequestBuilder(final String url, final String token) {
+    this.slug = null;
+    this.documentUrl = URI.create(url);
+    this.authorization = token;
   }
 
   @Override
   public ApiHttpResponse<HttpResponse<String>> submit(final ApiClient apiClient,
       final String siteId) {
     return executeApiCall(() -> {
-      String url =
-          apiClient.getBasePath() + "/s/" + URLEncoder.encode(this.slug, StandardCharsets.UTF_8);
+      String path =
+          this.documentUrl == null ? "/s/" + URLEncoder.encode(this.slug, StandardCharsets.UTF_8)
+              : this.documentUrl.getRawPath() + "?" + this.documentUrl.getRawQuery();
+      String url = apiClient.getBasePath() + path;
       try {
         var response = new HttpServiceJdk11().get(url,
-            Optional.of(new HttpHeaders().add("Authorization", "dummy")), Optional.empty());
+            Optional.of(new HttpHeaders().add("Authorization", this.authorization)),
+            Optional.empty());
         if (response.statusCode() >= ERROR_STATUS) {
           throw new ApiException(response.statusCode(), response.headers().map(), response.body());
         }

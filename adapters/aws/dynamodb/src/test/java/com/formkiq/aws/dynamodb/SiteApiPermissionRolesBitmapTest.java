@@ -92,7 +92,7 @@ class SiteApiPermissionRolesBitmapTest {
   @ParameterizedTest
   @ValueSource(strings = {"", "v0:AAAAAAAAAAAA", "v3:AAAAAAAAAAAA", "AAAAAAAAAAAA", "v1:", "v1:%%%",
       "v1:AQ", "v1:AAAAAAAAAAA", "v1:AAAAAAAAAAAAAA", "v1:AAAAAAAAAAAA=", "v1:////////////",
-      "v1:AAAAAAAAAAAI", "v1:AAAAAAAAAACA", "v2:AAAAAAAAAAAQ"})
+      "v1:AAAAAAAAAAAI", "v1:AAAAAAAAAACA", "v1:AAAAAAAAAAAQ", "v2:AAAAAAAAAAAg"})
   void testInvalidBitmap(final String bitmap) {
     // given
     Map<String, String> encoded = Map.of("site-a", "v1:AQAAAAAAAAAA", "site-b", bitmap);
@@ -287,6 +287,28 @@ class SiteApiPermissionRolesBitmapTest {
     SiteApiPermissionRoles original =
         new SiteApiPermissionRoles(List.of(new SiteApiPermissionRole("site-a", role)));
     final Map<String, String> expected = Map.of("site-a", "v2:AAgAAAAAAAAI");
+
+    // when
+    Map<String, String> exported = original.exportPermissions();
+    SiteApiPermissionRoles imported = SiteApiPermissionRoles.importPermissions(expected);
+
+    // then
+    assertEquals(expected, exported);
+    assertEquals(grants, imported.roles().iterator().next().role().getPermissions());
+    assertEquals(expected, imported.exportPermissions());
+  }
+
+  /** Version 2 round trips the short-link read grant at its permanent index. */
+  @Test
+  void testVersionTwoReadGrant() {
+    // given
+    final Set<ApiPermission> grants =
+        Set.of(ApiPermission.READ_DOCUMENT_ATTRIBUTES, ApiPermission.READ_SHORTLINKS);
+    ApiPermissionRole role =
+        ApiPermissionRole.builder(ApiPermissionRoleType.CUSTOM).permissions(grants).build();
+    SiteApiPermissionRoles original =
+        new SiteApiPermissionRoles(List.of(new SiteApiPermissionRole("site-a", role)));
+    final Map<String, String> expected = Map.of("site-a", "v2:AAgAAAAAAAAQ");
 
     // when
     Map<String, String> exported = original.exportPermissions();

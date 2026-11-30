@@ -118,10 +118,9 @@ public record SiteApiPermissionRoles(Collection<SiteApiPermissionRole> roles) {
 
   /**
    * Export exact grants as an immutable site-to-bitmap map, ordered by site ID. Values use a
-   * version prefix and unpadded Base64URL. Export uses {@code v1:} for grants in the original
-   * catalog and {@code v2:} when a grant requires the expanded catalog. Multiple roles for the same
-   * site combine their grants. Null site IDs are exported as "default". Role types are not
-   * serialized.
+   * version prefix and unpadded Base64URL. Export uses the oldest version supporting all grants.
+   * Version 2 adds the short-link read and deletion grants. Multiple roles for the same site
+   * combine their grants. Null site IDs are exported as "default". Role types are not serialized.
    *
    * @return versioned permission bitmaps keyed by site ID
    * @throws IllegalArgumentException if a permission is absent from the current bitmap catalog

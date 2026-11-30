@@ -128,9 +128,10 @@ public class DocumentIdUrlRequestHandler
 
     Map<String, AttributeValue> versionAttributes =
         getVersionAttributes(awsservice, siteId, document, versionKey);
-    String versionId = getVersionId(awsservice, versionAttributes, versionKey);
+    final String versionId = getVersionId(awsservice, versionAttributes, versionKey);
     DocumentRecord item =
         getDocumentRecord(awsservice, siteId, document, versionKey, versionAttributes);
+
     if (isPromotedArtifactRequest(document, item, versionKey)) {
       document = new DocumentArtifact(documentId, item.promotedArtifactId());
       versionAttributes = getVersionAttributes(awsservice, siteId, document, versionKey);
@@ -139,6 +140,8 @@ public class DocumentIdUrlRequestHandler
 
     boolean inline = "true".equals(getParameter(event, "inline"));
     boolean bypassWatermark = isBypassWatermark(event, authorization, siteId);
+    authorization.addCacheObject(DocumentCacheKey.CACHE_DOCUMENT.name(), item);
+
     DocumentUrl documentUrl =
         getS3Url(authorization, awsservice, event, item, versionId, inline, bypassWatermark);
     URL url = documentUrl.url();
@@ -150,9 +153,9 @@ public class DocumentIdUrlRequestHandler
       }
     }
 
-    authorization.addCacheObject(DocumentCacheKey.CACHE_DOCUMENT.name(), item);
     var response = ApiRequestHandlerResponse.builder().status(url != null ? SC_OK : SC_NOT_FOUND)
-        .body("url", url != null ? url.toString() : null).body("documentId", documentId);
+        .body("url", url != null ? url.toString() : null).body("documentId", documentId)
+        .body("artifactId", document.artifactId());
     if (documentUrl.expiresAt() != null) {
       response.body("expiresAt", documentUrl.expiresAt().toString());
     }
