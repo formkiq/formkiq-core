@@ -260,6 +260,10 @@ Resources:
             Prefix: tempfiles/
             Status: Enabled
             ExpirationInDays: 1
+          - Id: BulkImportsExpiryRule
+            Prefix: bulk-imports/
+            Status: Enabled
+            ExpirationInDays: 30
       Tags:
         - Key: "Application"
           Value: "FormKiQ"

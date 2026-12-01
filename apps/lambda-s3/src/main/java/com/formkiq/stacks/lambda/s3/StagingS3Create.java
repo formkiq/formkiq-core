@@ -138,6 +138,8 @@ public class StagingS3Create implements RequestHandler<Map<String, Object>, Void
   public static final String FORMKIQ_B64_EXT = ".fkb64";
   /** Folder move staging key prefix. */
   private static final String FOLDER_MOVES_PREFIX = "tempfiles/moves/";
+  /** Bulk operation inputs and service-generated reports are not document upload requests. */
+  private static final String BULK_IMPORT_PREFIX = "bulk-imports/";
   /** {@link ActionsNotificationService}. */
   private static ActionsNotificationService notificationService;
   /** {@link S3Service}. */
@@ -575,18 +577,10 @@ public class StagingS3Create implements RequestHandler<Map<String, Object>, Void
 
     final String tempFolder = "tempfiles/";
     if (objectCreated) {
-      if (key.startsWith(tempFolder)) {
-
-        if (key.startsWith("tempfiles/eventcallback/")) {
-          handleEventCallBack(key);
-        } else if (key.startsWith(FOLDER_MOVES_PREFIX)) {
-          handleFolderMoveRequest(bucket, key);
-        } else if (Strings.getExtension(key).equals("json")) {
-          handleCompressionRequest(bucket, key);
-        } else {
-          logger.trace(String.format("skipping event for key %s", key));
-        }
-
+      if (s3Key.startsWith(BULK_IMPORT_PREFIX)) {
+        logger.trace("Skipping bulk import staging object " + s3Key);
+      } else if (key.startsWith(tempFolder)) {
+        processTemporaryObject(bucket, key);
       } else {
         if (s3Key.contains("patch_documents_tags_") && s3Key.endsWith(FORMKIQ_B64_EXT)) {
           processPatchDocumentsTags(siteId, bucket, s3Key, date);
@@ -661,6 +655,18 @@ public class StagingS3Create implements RequestHandler<Map<String, Object>, Void
           ApiAuthorization.logout();
         }
       }
+    }
+  }
+
+  private void processTemporaryObject(final String bucket, final String key) throws IOException {
+    if (key.startsWith("tempfiles/eventcallback/")) {
+      handleEventCallBack(key);
+    } else if (key.startsWith(FOLDER_MOVES_PREFIX)) {
+      handleFolderMoveRequest(bucket, key);
+    } else if (Strings.getExtension(key).equals("json")) {
+      handleCompressionRequest(bucket, key);
+    } else {
+      logger.trace(String.format("skipping event for key %s", key));
     }
   }
 
