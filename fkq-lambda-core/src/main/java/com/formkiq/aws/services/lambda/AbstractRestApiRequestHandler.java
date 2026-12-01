@@ -30,6 +30,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -60,7 +61,8 @@ import software.amazon.awssdk.utils.IoUtils;
  * Rest API Request Handler for {@link RequestStreamHandler}.
  *
  */
-public abstract class AbstractRestApiRequestHandler implements RequestStreamHandler {
+public abstract class AbstractRestApiRequestHandler
+    implements RequestStreamHandler, ApiRequestExecutor {
 
   /** Define the size limit in bytes (6 MB = 6 * 1024 * 1024 bytes). */
   private static final long MAX_PAYLOAD_SIZE_MB = 6L * 1024 * 1024;
@@ -175,6 +177,74 @@ public abstract class AbstractRestApiRequestHandler implements RequestStreamHand
             || grant.getGroup() == null && grant.getType() == permission.getType()))
                 ? Optional.of(Boolean.TRUE)
                 : Optional.empty();
+  }
+
+  /**
+   * Execute the normal API pipeline, restoring the calling request's context afterward.
+   *
+   * @param event request with the caller's trusted authentication context
+   * @return processed response, including mapped HTTP errors
+   */
+  @Override
+  public ApiRequestHandlerResponse execute(final ApiGatewayRequestEvent event) {
+    ApiAuthorization parent = ApiAuthorization.getCurrentAuthorization();
+    var parentActivities = new ArrayList<>(UserActivityContext.get());
+    AwsServiceCache awsServices = getAwsServices();
+    Logger logger = awsServices.getLogger();
+    ApiAuthorization authorization = null;
+    ApiRequestHandlerResponse response = null;
+    Throwable throwable = null;
+    List<ApiRequestHandlerInterceptor> requestInterceptors = Collections.emptyList();
+
+    try {
+
+      resetThreadLocal();
+
+      List<ApiAuthorizationInterceptor> interceptors =
+          setupApiAuthorizationInterceptor(awsServices);
+
+      executeBeforeBuildAuthorizationInterceptors(interceptors, event);
+
+      authorization = buildApiAuthorization(event, interceptors);
+
+      requestInterceptors = getApiRequestHandlerInterceptors(awsServices);
+
+      executeRequestInterceptors(requestInterceptors, event, authorization);
+
+      response = processRequest(getUrlMap(), event, authorization);
+
+      response = executeResponseInterceptors(requestInterceptors, event, authorization, response);
+
+      return response;
+
+    } catch (Exception e) {
+
+      throwable = e;
+      response = ApiRequestHandlerResponse.builder().exception(logger, e).build();
+
+      for (ApiRequestHandlerInterceptor interceptor : requestInterceptors) {
+        interceptor.onProcessRequestException(event, authorization, response, e);
+      }
+
+      return response;
+
+    } catch (Error e) {
+      throwable = e;
+      throw e;
+
+    } finally {
+      try {
+        log(authorization, event, response, throwable);
+      } finally {
+        resetThreadLocal();
+        if (parent != null) {
+          ApiAuthorization.login(parent);
+        }
+        if (!parentActivities.isEmpty()) {
+          UserActivityContext.get().addAll(parentActivities);
+        }
+      }
+    }
   }
 
   /**
@@ -337,7 +407,7 @@ public abstract class AbstractRestApiRequestHandler implements RequestStreamHand
 
     if (!isEmpty(event)) {
 
-      processApiGatewayRequest(logger, event, awsServices, output);
+      processApiGatewayRequest(event, output);
 
     } else {
 
@@ -502,60 +572,19 @@ public abstract class AbstractRestApiRequestHandler implements RequestStreamHand
   }
 
   /**
-   * Processes API Gateway Requests.
-   * 
-   * @param logger {@link Logger}
-   * @param event {@link ApiGatewayRequestEvent}
-   * @param awsServices {@link AwsServiceCache}
-   * @param output {@link OutputStream}
-   * @throws IOException IOException
+   * Process an API Gateway request and serialize its response.
+   *
+   * @param event API Gateway request
+   * @param output response stream
+   * @throws IOException if writing the response fails
    */
-  private void processApiGatewayRequest(final Logger logger, final ApiGatewayRequestEvent event,
-      final AwsServiceCache awsServices, final OutputStream output) throws IOException {
-
-    ApiAuthorization authorization = null;
-    ApiRequestHandlerResponse response = null;
-    Throwable throwable = null;
-    List<ApiRequestHandlerInterceptor> requestInterceptors = Collections.emptyList();
-
+  private void processApiGatewayRequest(final ApiGatewayRequestEvent event,
+      final OutputStream output) throws IOException {
+    resetThreadLocal();
     try {
-
-      resetThreadLocal();
-
-      List<ApiAuthorizationInterceptor> interceptors =
-          setupApiAuthorizationInterceptor(awsServices);
-
-      executeBeforeBuildAuthorizationInterceptors(interceptors, event);
-
-      authorization = buildApiAuthorization(event, interceptors);
-
-      requestInterceptors = getApiRequestHandlerInterceptors(awsServices);
-
-      executeRequestInterceptors(requestInterceptors, event, authorization);
-
-      response = processRequest(getUrlMap(), event, authorization);
-
-      response = executeResponseInterceptors(requestInterceptors, event, authorization, response);
-
-      writeJson(output, response.toMap());
-
-    } catch (Exception e) {
-
-      throwable = e;
-      response = ApiRequestHandlerResponse.builder().exception(logger, e).build();
-
-      for (ApiRequestHandlerInterceptor interceptor : requestInterceptors) {
-        interceptor.onProcessRequestException(event, authorization, response, e);
-      }
-
-      writeJson(output, response.toMap());
-
-    } catch (Error e) {
-      throwable = e;
-      throw e;
-
+      Map<String, Object> response = execute(event).toMap();
+      writeJson(output, response);
     } finally {
-      log(authorization, event, response, throwable);
       resetThreadLocal();
     }
   }

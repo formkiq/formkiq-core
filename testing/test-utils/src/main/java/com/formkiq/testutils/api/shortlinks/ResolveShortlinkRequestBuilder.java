@@ -78,7 +78,9 @@ public class ResolveShortlinkRequestBuilder implements HttpRequestBuilder<HttpRe
     return executeApiCall(() -> {
       String path =
           this.documentUrl == null ? "/s/" + URLEncoder.encode(this.slug, StandardCharsets.UTF_8)
-              : this.documentUrl.getRawPath() + "?" + this.documentUrl.getRawQuery();
+              : this.documentUrl.getRawPath()
+                  + (this.documentUrl.getRawQuery() != null ? "?" + this.documentUrl.getRawQuery()
+                      : "");
       String url = apiClient.getBasePath() + path;
       try {
         var response = new HttpServiceJdk11().get(url,
