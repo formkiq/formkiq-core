@@ -54,11 +54,20 @@ public class ApiAuthorization {
    * @return ApiAuthorization
    */
   public static ApiAuthorization getAuthorization() {
-    ApiAuthorization authorization = CURRENT_AUTHORIZATION.get();
+    ApiAuthorization authorization = getCurrentAuthorization();
     if (authorization == null) {
       authorization = new ApiAuthorization().username("System");
     }
     return authorization;
+  }
+
+  /**
+   * Get the active request authorization without the system-user fallback.
+   *
+   * @return current authorization, or null outside an authorized request
+   */
+  public static ApiAuthorization getCurrentAuthorization() {
+    return CURRENT_AUTHORIZATION.get();
   }
 
   /**
