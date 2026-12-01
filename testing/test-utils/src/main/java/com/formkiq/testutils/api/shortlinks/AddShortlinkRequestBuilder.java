@@ -42,7 +42,7 @@ public class AddShortlinkRequestBuilder implements HttpRequestBuilder<AddShortli
   public ApiHttpResponse<AddShortlinkResponse> submit(final ApiClient apiClient,
       final String siteId) {
     return executeApiCall(
-        () -> new ShortlinksApi(apiClient).addShortlink(this.addShortlinkRequest));
+        () -> new ShortlinksApi(apiClient).addShortlink(this.addShortlinkRequest, siteId));
   }
 
   /**

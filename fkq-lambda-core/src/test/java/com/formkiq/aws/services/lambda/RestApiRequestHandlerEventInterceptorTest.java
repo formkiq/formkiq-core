@@ -27,6 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -35,10 +38,20 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.api.function.Executable;
 
 import com.formkiq.aws.dynamodb.ApiAuthorization;
+import com.formkiq.aws.dynamodb.ApiPermission;
+import com.formkiq.aws.dynamodb.useractivities.ActivityResourceType;
+import com.formkiq.aws.dynamodb.useractivities.UserActivityType;
+import com.formkiq.plugins.useractivity.UserActivityContext;
 import com.formkiq.aws.sqs.events.SqsEventRecord;
 import com.formkiq.module.lambdaservices.AwsServiceCache;
 import com.formkiq.module.lambdaservices.ClassServiceExtension;
@@ -130,6 +143,30 @@ class RestApiRequestHandlerEventInterceptorTest {
   /** {@link Gson}. */
   private final Gson gson = new GsonBuilder().create();
 
+  /** Internal request construction retains identity while isolating body and parameters. */
+  @Test
+  void createRequestPreservesCallerIdentity() {
+    // given
+    var original = event();
+    original.setBody("private-body");
+    original.setHeaders(new HashMap<>(Map.of("Authorization", "original-token")));
+    original.setQueryStringParameters(Map.of("format", "short", "siteId", "original"));
+
+    // when
+    var request = original.createRequest("GET", "/documents/{documentId}/url",
+        Map.of("documentId", "document-123"), Map.of("siteId", "finance"));
+    request.addHeader("Authorization", "changed-token");
+
+    // then
+    assertEquals("/documents/document-123/url", request.getPath());
+    assertEquals(Map.of("siteId", "finance"), request.getQueryStringParameters());
+    assertNull(request.getBody());
+    assertSame(original.getRequestContext(), request.getRequestContext());
+    assertNotSame(original.getHeaders(), request.getHeaders());
+    assertEquals("original-token", original.getHeaderValue("Authorization"));
+    assertEquals("original", original.getQueryStringParameter("siteId"));
+  }
+
   private ApiGatewayRequestEvent event() {
     ApiGatewayRequestEvent event = new ApiGatewayRequestEvent();
     event.setHttpMethod("GET");
@@ -146,6 +183,144 @@ class RestApiRequestHandlerEventInterceptorTest {
     event.setRequestContext(context);
 
     return event;
+  }
+
+  /**
+   * Direct execution enforces the selected target site's permissions and authorization policy.
+   *
+   * @param access allowed or denied by a permission or policy
+   * @param expectedStatus expected response status
+   */
+  @ParameterizedTest
+  @CsvSource({"ALLOW, 200", "PERMISSION_DENIED, 401", "POLICY_DENIED, 401"})
+  void executeChecksTargetAuthorization(final String access, final int expectedStatus) {
+    // given
+    var services = new AwsServiceCache().environment(Map.of()).setLogger(new LoggerRecorder());
+    services.register(AuthorizationHandler.class,
+        new ClassServiceExtension<>((AuthorizationHandler) (cache, request,
+            authorization) -> Optional.of(!"POLICY_DENIED".equals(access))));
+    var handler = new TestRestApiRequestHandler(services, new TestRequestHandler() {
+      @Override
+      public Optional<ApiPermission> getRequiredPermission(final String method) {
+        return Optional.of(ApiPermission.READ_DOCUMENTS);
+      }
+    });
+    var request = event();
+    request.setQueryStringParameters(Map.of("siteId", "finance"));
+    var finance = "PERMISSION_DENIED".equals(access) ? "WRITE_DOCUMENTS" : "READ_DOCUMENTS";
+    request.getRequestContext()
+        .setAuthorizer(Map.of("claims",
+            Map.of("username", "reader", "sitesClaims",
+                this.gson.toJson(Map.of("cognito:groups", "default finance", "permissionsMap",
+                    Map.of("default", List.of("READ_DOCUMENTS"), "finance", List.of(finance)))))));
+
+    // when
+    var response = handler.execute(request);
+
+    // then
+    assertEquals(expectedStatus, response.statusCode());
+    assertNull(ApiAuthorization.getCurrentAuthorization());
+    assertTrue(UserActivityContext.get().isEmpty());
+  }
+
+  /** Direct execution restores the caller's context even when the handler throws an Error. */
+  @Test
+  void executeRestoresParentAfterError() {
+    // given
+    var services = new AwsServiceCache().environment(Map.of()).setLogger(new LoggerRecorder());
+    services.registerAppend(ApiAuthorizationInterceptor.class,
+        new ClassServiceExtension<>(new TestApiAuthorizationInterceptor()));
+    var handler = new TestRestApiRequestHandler(services, new TestErrorRequestHandler());
+    var parent = new ApiAuthorization().siteId("parent");
+    ApiAuthorization.login(parent);
+    UserActivityContext.set(ActivityResourceType.DOCUMENT, UserActivityType.CREATE, Map.of(),
+        Map.of("scope", "parent"));
+    var parentActivities = List.copyOf(UserActivityContext.get());
+
+    // when
+    Executable execute = () -> handler.execute(event());
+
+    // then
+    try {
+      assertThrows(AssertionError.class, execute);
+      assertSame(parent, ApiAuthorization.getCurrentAuthorization());
+      assertEquals(parentActivities, List.copyOf(UserActivityContext.get()));
+    } finally {
+      ApiAuthorization.logout();
+      UserActivityContext.clear();
+    }
+  }
+
+  /**
+   * Direct execution uses all normal hooks and restores the calling request's context.
+   *
+   * @param fail whether the inner handler throws an exception
+   * @param expectedStatus expected mapped response status
+   */
+  @ParameterizedTest
+  @CsvSource({"false, 200", "true, 500"})
+  void executeRestoresParentContext(final boolean fail, final int expectedStatus) {
+    // given
+    final var calls = new ArrayList<String>();
+    var services = new AwsServiceCache().environment(Map.of()).setLogger(new LoggerRecorder());
+    services.registerAppend(ApiAuthorizationInterceptor.class,
+        new ClassServiceExtension<>(new TestApiAuthorizationInterceptor() {
+          @Override
+          public void afterBuildAuthorization(final ApiGatewayRequestEvent request,
+              final ApiAuthorization authorization) {
+            calls.add("authorization-after");
+            super.afterBuildAuthorization(request, authorization);
+          }
+
+          @Override
+          public void beforeBuildAuthorization(final ApiGatewayRequestEvent request) {
+            calls.add("authorization-before");
+            super.beforeBuildAuthorization(request);
+          }
+        }));
+    services.registerAppend(ApiRequestHandlerInterceptor.class,
+        new ClassServiceExtension<>(recordingRequestInterceptor(calls)));
+    var handler = new TestRestApiRequestHandler(services, new TestRequestHandler() {
+      @Override
+      public void beforeGet(final ApiGatewayRequestEvent request,
+          final ApiAuthorization authorization, final AwsServiceCache awsServices) {
+        calls.add("before-get");
+      }
+
+      @Override
+      public ApiRequestHandlerResponse get(final ApiGatewayRequestEvent request,
+          final ApiAuthorization authorization, final AwsServiceCache awsServices) {
+        calls.add("get");
+        if (fail) {
+          throw new IllegalStateException("inner failure");
+        }
+        return super.get(request, authorization, awsServices);
+      }
+    });
+    var parent = new ApiAuthorization().siteId("parent").username("parent-user");
+    ApiAuthorization.login(parent);
+    UserActivityContext.set(ActivityResourceType.DOCUMENT, UserActivityType.CREATE, Map.of(),
+        Map.of("scope", "parent"));
+    var parentActivities = List.copyOf(UserActivityContext.get());
+
+    try {
+      // when
+      var response = handler.execute(event());
+
+      // then
+      assertEquals(expectedStatus, response.statusCode());
+      assertEquals(List.of("authorization-before", "authorization-after", "request-before",
+          "before-get", "get", fail ? "request-error" : "request-after"), calls);
+      assertSame(parent, ApiAuthorization.getCurrentAuthorization());
+      assertEquals(parentActivities, List.copyOf(UserActivityContext.get()));
+      if (!fail) {
+        assertEquals("true", response.headers().get("processed"));
+        assertEquals("finance", ((Map<?, ?>) response.body()).get("siteId"));
+      }
+    } finally {
+      ApiAuthorization.logout();
+      UserActivityContext.clear();
+    }
   }
 
   @Test
@@ -302,5 +477,34 @@ class RestApiRequestHandlerEventInterceptorTest {
     Map<?, ?> response = this.gson.fromJson(output.toString(StandardCharsets.UTF_8), Map.class);
     assertEquals(200, ((Number) response.get("statusCode")).intValue());
     return logger;
+  }
+
+  private ApiRequestHandlerInterceptor recordingRequestInterceptor(final List<String> calls) {
+    return new ApiRequestHandlerInterceptor() {
+      @Override
+      public ApiRequestHandlerResponse afterProcessRequest(final ApiGatewayRequestEvent request,
+          final ApiAuthorization authorization, final ApiRequestHandlerResponse response) {
+        calls.add("request-after");
+        return ApiRequestHandlerResponse.builder().status(response.statusCode())
+            .body(response.body()).header("processed", "true").build();
+      }
+
+      @Override
+      public void beforeProcessRequest(final ApiGatewayRequestEvent request,
+          final ApiAuthorization authorization) {
+        calls.add("request-before");
+        assertSame(authorization, ApiAuthorization.getCurrentAuthorization());
+        assertTrue(UserActivityContext.get().isEmpty());
+        UserActivityContext.set(ActivityResourceType.DOCUMENT, UserActivityType.VIEW, Map.of(),
+            Map.of("scope", "child"));
+      }
+
+      @Override
+      public void onProcessRequestException(final ApiGatewayRequestEvent request,
+          final ApiAuthorization authorization, final ApiRequestHandlerResponse response,
+          final Exception exception) {
+        calls.add("request-error");
+      }
+    };
   }
 }

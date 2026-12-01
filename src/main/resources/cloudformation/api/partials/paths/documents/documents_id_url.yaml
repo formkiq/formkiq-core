@@ -27,7 +27,7 @@ paths:
         The issued URL redirects anonymously from `/s/{slug}` using the existing URL-shortening
         behavior. To require authentication at resolution, create a short link through
         `POST /shortlinks` with a `document` target. Its `/s/{slug}` URL redirects to
-        `/shortlinks/documents/{slug}/url` on the JWT API.
+        `/s/documents/{slug}/url` on the Shortlinks API.
       x-formkiq-required-permission: READ_DOCUMENTS
       tags:
         - Documents

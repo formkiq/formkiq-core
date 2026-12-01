@@ -99,6 +99,34 @@ public class ApiGatewayRequestEvent {
   }
 
   /**
+   * Create an internal request retaining the caller's headers and trusted authentication context.
+   * The body and parameters of this request are not inherited.
+   *
+   * @param method HTTP method
+   * @param requestResource target resource template
+   * @param requestPathParameters target path parameters
+   * @param requestQueryParameters target query parameters
+   * @return independent request event
+   */
+  public ApiGatewayRequestEvent createRequest(final String method, final String requestResource,
+      final Map<String, String> requestPathParameters,
+      final Map<String, String> requestQueryParameters) {
+    var request = new ApiGatewayRequestEvent();
+    request.setHttpMethod(method);
+    request.setResource(requestResource);
+    String requestPath = requestResource;
+    for (var entry : requestPathParameters.entrySet()) {
+      requestPath = requestPath.replace("{" + entry.getKey() + "}", entry.getValue());
+    }
+    request.setPath(requestPath);
+    request.setPathParameters(new HashMap<>(requestPathParameters));
+    request.setQueryStringParameters(new HashMap<>(requestQueryParameters));
+    request.setHeaders(this.headers != null ? new HashMap<>(this.headers) : null);
+    request.setRequestContext(this.requestContext);
+    return request;
+  }
+
+  /**
    * Get Request Body.
    *
    * @return {@link String}

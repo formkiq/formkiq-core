@@ -3327,7 +3327,7 @@ paths:
         The issued URL redirects anonymously from `/s/{slug}` using the existing URL-shortening
         behavior. To require authentication at resolution, create a short link through
         `POST /shortlinks` with a `document` target. Its `/s/{slug}` URL redirects to
-        `/shortlinks/documents/{slug}/url` on the JWT API.
+        `/s/documents/{slug}/url` on the Shortlinks API.
       x-formkiq-required-permission: READ_DOCUMENTS
       tags:
       - Documents
@@ -6818,12 +6818,15 @@ paths:
       description: |-
         Create a short link for exactly one target, either `targetUrl` or `document`.
         URL targets redirect anonymously from `/s/{slug}` to the stored URL.
-        Document targets redirect from `/s/{slug}` to the JWT API's
-        `/shortlinks/documents/{slug}/url` endpoint, where the caller must supply a valid JWT.
+        Document targets redirect from `/s/{slug}` to the Shortlinks API's
+        `/s/documents/{slug}/url` endpoint, where the caller must supply a valid JWT.
         Creating a document link also requires read access to the specified document.
+        The optional siteId query parameter selects the site for the short link and its document.
       x-formkiq-required-permission: WRITE_SHORTLINKS
       tags:
       - Shortlinks
+      parameters:
+      - $ref: '#/components/parameters/siteIdParam'
       requestBody:
         required: true
         content:
@@ -6854,40 +6857,6 @@ paths:
       - ApiAuthorization: []
       x-amazon-apigateway-integration:
         $ref: '#/components/x-amazon-apigateway-integrations/lambdaApi201'
-  /shortlinks/documents/{slug}/url:
-    get:
-      operationId: ResolveDocumentShortlink
-      summary: Resolve an authenticated document short link
-      description: Resolve the stored document target and return a fresh document download URL. Requires authentication and READ_DOCUMENTS on the stored document's site. Document access is checked before returning the URL. The site, document, and optional artifact are taken from the short-link record. Fetch the returned URL in a separate request.
-      x-formkiq-required-permission: READ_DOCUMENTS
-      tags:
-      - Shortlinks
-      parameters:
-      - name: slug
-        in: path
-        required: true
-        description: Slug of a short link created with a document target.
-        schema:
-          type: string
-      responses:
-        "200":
-          description: Document download URL.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetDocumentUrlResponse'
-        "401":
-          description: Authentication is required.
-        "403":
-          description: The caller lacks read access to the stored document.
-        "404":
-          description: The document short link or its target was not found.
-        "410":
-          description: The link has expired or reached its redemption limit.
-      security:
-      - ApiAuthorization: []
-      x-amazon-apigateway-integration:
-        $ref: '#/components/x-amazon-apigateway-integrations/lambdaApi200'
   /shortlinks/{slug}:
     delete:
       operationId: DeleteShortlink
@@ -16703,17 +16672,13 @@ components:
       example:
         slug: signed-contract
         document:
-          siteId: customer
           documentId: doc-123
     ShortlinkDocumentTarget:
       type: object
-      description: Document identity resolved after authentication. Mutually exclusive with targetUrl.
+      description: Document identity within the request's selected site, resolved after authentication. Mutually exclusive with targetUrl.
       required:
       - documentId
       properties:
-        siteId:
-          type: string
-          description: Site containing the document. Omit for the default site.
         documentId:
           type: string
           description: Document identifier.
