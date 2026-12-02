@@ -17806,7 +17806,8 @@ components:
         permission:
           deprecated: true
           description: 'Deprecated: use permissions'
-          $ref: '#/components/schemas/SitePermission'
+          allOf:
+          - $ref: '#/components/schemas/SitePermission'
         roles:
           type: array
           description: List of roles used to get permissions
