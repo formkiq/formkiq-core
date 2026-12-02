@@ -56,7 +56,7 @@ public class AddDocusignEnvelopeRemindersRequestBuilder
   public ApiHttpResponse<AddDocusignEnvelopeRemindersResponse> submit(final ApiClient apiClient,
       final String siteId) {
     return executeApiCall(() -> new ESignatureApi(apiClient).addDocusignEnvelopeReminders(
-        this.documentId, this.envelopeId, siteId, this.artifactId, this.environment,
+        this.documentId, this.envelopeId, siteId, this.artifactId, null, this.environment,
         this.addDocusignEnvelopeRemindersRequest));
   }
 

@@ -53,7 +53,7 @@ public class AddDocusignRecipientViewRequestBuilder
       final String siteId) {
     return executeApiCall(
         () -> new ESignatureApi(apiClient).addDocusignRecipientView(this.documentId,
-            this.envelopeId, this.addDocusignRecipientViewRequest, siteId, this.artifactId));
+            this.envelopeId, this.addDocusignRecipientViewRequest, siteId, this.artifactId, null));
   }
 
   /**

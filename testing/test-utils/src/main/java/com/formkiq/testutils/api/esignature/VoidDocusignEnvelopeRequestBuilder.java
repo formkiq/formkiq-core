@@ -57,7 +57,7 @@ public class VoidDocusignEnvelopeRequestBuilder
       final String siteId) {
     return executeApiCall(
         () -> new ESignatureApi(apiClient).voidDocusignEnvelope(this.documentId, this.envelopeId,
-            this.voidDocusignEnvelopeRequest, siteId, this.artifactId, this.environment));
+            this.voidDocusignEnvelopeRequest, siteId, this.artifactId, null, this.environment));
   }
 
   /**

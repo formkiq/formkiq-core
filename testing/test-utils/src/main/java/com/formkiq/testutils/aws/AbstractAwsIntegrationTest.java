@@ -27,11 +27,12 @@ import static com.formkiq.aws.dynamodb.SiteIdKeyGenerator.DEFAULT_SITE_ID;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.util.Arrays;
+import java.util.Set;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.formkiq.client.model.ApiKeyPermission;
+import com.formkiq.client.model.ApiPermissionGrant;
 import com.formkiq.testutils.api.ApiClientBuilder;
 import com.formkiq.testutils.aws.sqs.SqsMessageReceiver;
 import org.junit.jupiter.api.BeforeAll;
@@ -196,8 +197,8 @@ public abstract class AbstractAwsIntegrationTest {
 
       SystemManagementApi api = new SystemManagementApi(client);
 
-      List<ApiKeyPermission> permissions =
-          Arrays.asList(ApiKeyPermission.READ, ApiKeyPermission.DELETE, ApiKeyPermission.WRITE);
+      Set<ApiPermissionGrant> permissions =
+          Set.of(ApiPermissionGrant.READ, ApiPermissionGrant.DELETE, ApiPermissionGrant.WRITE);
       AddApiKeyRequest req = new AddApiKeyRequest().name("My Api Key").permissions(permissions);
       String apiKey = api.addApiKey(site, req).getApiKey();
 

@@ -75,6 +75,6 @@ public class DeleteDocumentRequestBuilder implements HttpRequestBuilder<DeleteRe
   @Override
   public ApiHttpResponse<DeleteResponse> submit(final ApiClient apiClient, final String siteId) {
     return executeApiCall(() -> new DocumentsApi(apiClient).deleteDocument(this.id, siteId,
-        this.artifactId, softDelete));
+        this.artifactId, softDelete, null));
   }
 }

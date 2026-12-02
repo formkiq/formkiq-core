@@ -247,6 +247,6 @@ public class SearchDocumentRequestBuilder implements HttpRequestBuilder<Document
   public ApiHttpResponse<DocumentSearchResponse> submit(final ApiClient apiClient,
       final String siteId) {
     return executeApiCall(() -> new DocumentSearchApi(apiClient).documentSearch(this.request,
-        siteId, limit, next, previous, projection));
+        siteId, limit, next, previous, projection, null));
   }
 }

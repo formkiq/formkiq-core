@@ -49,7 +49,7 @@ public class AddDocusignEnvelopesRequestBuilder
   public ApiHttpResponse<AddDocusignEnvelopesResponse> submit(final ApiClient apiClient,
       final String siteId) {
     return executeApiCall(() -> new ESignatureApi(apiClient).addDocusignEnvelopes(this.documentId,
-        this.addDocusignEnvelopesRequest, siteId, this.artifactId));
+        this.addDocusignEnvelopesRequest, siteId, this.artifactId, null));
   }
 
   /**

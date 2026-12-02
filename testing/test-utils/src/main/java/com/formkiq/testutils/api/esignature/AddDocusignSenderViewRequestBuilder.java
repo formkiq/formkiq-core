@@ -52,7 +52,7 @@ public class AddDocusignSenderViewRequestBuilder
   public ApiHttpResponse<AddDocusignSenderViewResponse> submit(final ApiClient apiClient,
       final String siteId) {
     return executeApiCall(() -> new ESignatureApi(apiClient).addDocusignSenderView(this.documentId,
-        this.envelopeId, this.addDocusignSenderViewRequest, siteId, this.artifactId));
+        this.envelopeId, this.addDocusignSenderViewRequest, siteId, this.artifactId, null));
   }
 
   /**

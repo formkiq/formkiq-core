@@ -52,7 +52,7 @@ public class GetDocusignEnvelopeRequestBuilder
   public ApiHttpResponse<GetDocusignEnvelopeResponse> submit(final ApiClient apiClient,
       final String siteId) {
     return executeApiCall(() -> new ESignatureApi(apiClient).getDocusignEnvelope(this.documentId,
-        this.envelopeId, siteId, this.artifactId, this.environment));
+        this.envelopeId, siteId, this.artifactId, null, this.environment));
   }
 
   /**
