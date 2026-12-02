@@ -14,6 +14,11 @@ paths:
         `/s/documents/{slug}/url` endpoint, where the caller must supply a valid JWT.
         Creating a document link also requires read access to the specified document.
         The optional siteId query parameter selects the site for the short link and its document.
+        Set document.versionKey to pin a document link to an exact version. Omit it or set
+        it to null to resolve the latest version each time the link is used.
+        The short-link record has an independent lifecycle: changes to or deletion of
+        document metadata do not update or revoke the short link. Content delivery still
+        depends on the target content or version remaining available.
       x-formkiq-required-permission: WRITE_SHORTLINKS
       tags:
         - Shortlinks
@@ -52,6 +57,99 @@ paths:
 
   #@overlay/match missing_ok=True
   /shortlinks/{slug}:
+    patch:
+      operationId: UpdateShortlink
+      summary: Update a short link target
+      description: |-
+        Change the target of an existing short link without changing its slug or URL.
+        Requires the Shortlinks Add-On Module and WRITE_SHORTLINKS on the link's site.
+        Updating a document target also requires read access to the resulting document,
+        artifact, and version on that site.
+
+        Supply exactly one of targetUrl or document. Supplying targetUrl replaces any
+        document target and resolves anonymously. Supplying document updates an existing
+        document target or replaces a URL target; document targets require a valid JWT
+        at /s/documents/{slug}/url, as with POST /shortlinks.
+
+        Supplying document replaces the whole document target. Always include documentId,
+        even when it is unchanged. Include artifactId to select an artifact; omit it or set
+        it to null to select the parent document. Include versionKey to pin an exact version;
+        omit it or set it to null to follow the latest version. Omitted fields do not retain
+        values from the previous document target.
+
+        The owning site, expiry, usage limit, and redemption count are unchanged.
+        Updating the target does not renew the link or restore exhausted uses.
+        Short links and documents have independent lifecycles. This operation changes
+        only the short-link target; it does not modify the source document. Document
+        metadata changes or deletion do not update or revoke the short-link record.
+        Content delivery still depends on the target content or version being available.
+      x-formkiq-required-permission: WRITE_SHORTLINKS
+      tags:
+        - Shortlinks
+      parameters:
+        - $ref: '#/components/parameters/siteIdParam'
+        - name: slug
+          in: path
+          required: true
+          description: Slug of the short link to update.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateShortlinkRequest'
+            examples:
+              ChangeUrl:
+                summary: Replace the target with an anonymous URL target
+                value:
+                  targetUrl: https://example.com/updated
+              ChangeDocument:
+                summary: Replace the target with an authenticated document target
+                value:
+                  document:
+                    documentId: doc-456
+              PinVersion:
+                summary: Pin an existing document target to an exact version
+                value:
+                  document:
+                    documentId: doc-456
+                    versionKey: document#2026-12-02T19:23:05+0000
+      responses:
+        '200':
+          description: The target was updated. The response contains the unchanged short URL and its resulting access mode.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Allow-Methods:
+              $ref: '#/components/headers/AccessControlAllowMethods'
+            Access-Control-Allow-Headers:
+              $ref: '#/components/headers/AccessControlAllowHeaders'
+            Cache-Control:
+              description: Target update responses use no-store.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddShortlinkResponse'
+        '400':
+          description: Invalid update. Supply exactly one of targetUrl or a complete document target containing documentId.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorsResponse'
+        '401':
+          description: Authentication is required.
+        '403':
+          description: The caller lacks permission to update the link or access the resulting document target.
+        '404':
+          description: The short link was not found for the specified site, or the resulting document, artifact, or version was not found.
+      security:
+        - ApiAuthorization: []
+      x-amazon-apigateway-integration:
+        $ref: "#/components/x-amazon-apigateway-integrations/lambdaApi200"
     delete:
       operationId: DeleteShortlink
       summary: Delete a short link
@@ -118,7 +216,7 @@ components:
     #@overlay/match missing_ok=True
     ShortlinkDocumentTarget:
       type: object
-      description: Document identity within the request's selected site, resolved after authentication. Mutually exclusive with targetUrl.
+      description: Document identity within the request's selected site, resolved after authentication. Mutually exclusive with targetUrl. An omitted or null versionKey resolves the latest version; a supplied versionKey pins an exact version.
       required:
         - documentId
       properties:
@@ -127,7 +225,28 @@ components:
           description: Document identifier.
         artifactId:
           type: string
-          description: Optional artifact identifier.
+          nullable: true
+          description: Optional artifact identifier. Omit or set to null to select the parent document.
+        versionKey:
+          type: string
+          nullable: true
+          description: Optional document version key. Supply a key to resolve that exact version. Omit or set to null to resolve the latest version of the selected document or artifact.
+
+    #@overlay/match missing_ok=True
+    UpdateShortlinkRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      description: Supply exactly one of targetUrl or document. The selected target fully replaces the previous target; document requires documentId and omitted artifactId or versionKey select the parent document or latest version. The slug and owning site cannot be changed.
+      properties:
+        targetUrl:
+          type: string
+          minLength: 1
+          description: Replacement URL to redirect to anonymously. Mutually exclusive with document.
+        document:
+          $ref: '#/components/schemas/ShortlinkDocumentTarget'
+
     #@overlay/match missing_ok=True
     AddShortlinkResponse:
       type: "object"
