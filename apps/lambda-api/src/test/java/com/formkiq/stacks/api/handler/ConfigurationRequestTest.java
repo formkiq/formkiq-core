@@ -153,9 +153,28 @@ public class ConfigurationRequestTest extends AbstractApiClientRequestTest {
   private ConfigService config;
 
   private AdditionalDocusignConfig additionalDocusignAccount(final String accountId) {
-    return new AdditionalDocusignConfig().accountId(accountId)
-        .environment(DocusignEnvironment.PRODUCTION).userId("additional-user")
-        .integrationKey("additional-integration-key").rsaPrivateKey(RSA_PRIVATE_KEY);
+    return additionalDocusignAccount(accountId, "");
+  }
+
+  private AdditionalDocusignConfig additionalDocusignAccount(final String accountId,
+      final String omittedField) {
+    final var account = new AdditionalDocusignConfig();
+    if (!"accountId".equals(omittedField)) {
+      account.setAccountId(accountId);
+    }
+    if (!"environment".equals(omittedField)) {
+      account.setEnvironment(DocusignEnvironment.PRODUCTION);
+    }
+    if (!"userId".equals(omittedField)) {
+      account.setUserId("additional-user");
+    }
+    if (!"integrationKey".equals(omittedField)) {
+      account.setIntegrationKey("additional-integration-key");
+    }
+    if (!"rsaPrivateKey".equals(omittedField)) {
+      account.setRsaPrivateKey(RSA_PRIVATE_KEY);
+    }
+    return account;
   }
 
   private AdditionalDocusignConfig assertAdditionalDocusignAccount(
@@ -1092,13 +1111,8 @@ public class ConfigurationRequestTest extends AbstractApiClientRequestTest {
     setBearerToken("Admins");
     updateConfiguration(new UpdateConfigurationRequest()
         .additionalDocusignAccounts(List.of(additionalDocusignAccount("saved"))));
-    AdditionalDocusignConfig account = additionalDocusignAccount("replacement");
+    AdditionalDocusignConfig account = additionalDocusignAccount("replacement", invalidField);
     switch (invalidField) {
-      case "accountId" -> account.setAccountId(null);
-      case "environment" -> account.setEnvironment(null);
-      case "userId" -> account.setUserId(null);
-      case "integrationKey" -> account.setIntegrationKey(null);
-      case "rsaPrivateKey" -> account.setRsaPrivateKey(null);
       case "blankAccountId" -> account.setAccountId("   ");
       case "invalidRsa" -> account.setRsaPrivateKey("invalid-private-key");
       default -> {

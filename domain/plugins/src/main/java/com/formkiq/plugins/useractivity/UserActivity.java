@@ -72,7 +72,12 @@ public record UserActivity(
     /* Request Body. */
     String body,
     /* Change Set. */
-    Map<String, ChangeRecord> changes) {
+    Map<String, ChangeRecord> changes, UserActivitySnapshotPolicy snapshotPolicy) {
+
+  /** Defaults omitted policies to the existing resource-identifier behavior. */
+  public UserActivity {
+    snapshotPolicy = snapshotPolicy != null ? snapshotPolicy : UserActivitySnapshotPolicy.DEFAULT;
+  }
 
   /**
    * Creates a new {@link UserActivity.Builder} for {@link UserActivity}.
@@ -111,6 +116,8 @@ public record UserActivity(
     private String body;
     /** Change Set. */
     private Map<String, ChangeRecord> changes;
+    /** Snapshot emission policy; identity always comes from resource identifiers. */
+    private UserActivitySnapshotPolicy snapshotPolicy = UserActivitySnapshotPolicy.DEFAULT;
     /** Resource Ids. */
     private Map<String, Object> resourceIds;
 
@@ -129,7 +136,7 @@ public record UserActivity(
     public UserActivity build(final String siteId) {
       return new UserActivity(siteId, resource, type, userId, delegationUsedByUserId,
           delegationReason, Date.from(insertedDate), message, status, sourceIpAddress, source,
-          resourceIds, body, changes);
+          resourceIds, body, changes, snapshotPolicy);
     }
 
     public Builder changes(final Map<String, ChangeRecord> userActivityChanges) {
@@ -170,6 +177,17 @@ public record UserActivity(
 
     public Builder resourceIds(final Map<String, Object> userActivityResourceIds) {
       this.resourceIds = userActivityResourceIds;
+      return this;
+    }
+
+    /**
+     * Controls snapshot emission using this activity's document identifiers.
+     * 
+     * @param activitySnapshotPolicy policy, or null for DEFAULT
+     * @return this builder
+     */
+    public Builder snapshotPolicy(final UserActivitySnapshotPolicy activitySnapshotPolicy) {
+      this.snapshotPolicy = activitySnapshotPolicy;
       return this;
     }
 

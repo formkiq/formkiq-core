@@ -70,6 +70,8 @@ public class ActivityRecordBuilder implements DynamoDbShardEntityBuilder<Activit
   private String entityId;
   /** Activity Record Document Id. */
   private String documentId;
+  /** ShortLink slug. */
+  private String slug;
   /** Activity Record Artifact Id. */
   private String artifactId;
   /** Activity Record Workflow Id. */
@@ -94,6 +96,8 @@ public class ActivityRecordBuilder implements DynamoDbShardEntityBuilder<Activit
   private Date insertedDate = new Date();
   /** Activity Changes. */
   private Map<String, Object> changes;
+  /** Selected document version key. */
+  private String versionKey;
   /** Document Version Pk. */
   private String versionPk;
   /** Document Version Pk. */
@@ -151,8 +155,8 @@ public class ActivityRecordBuilder implements DynamoDbShardEntityBuilder<Activit
     return new ActivityRecord(key, resource, type, status, sourceIpAddress, source, userId, schema,
         classificationId, mappingId, rulesetId, ruleId, entityTypeId, entityId, documentId,
         artifactId, workflowId, attributeKey, queueId, webhookId, locale, apiKey, controlPolicy,
-        message, delegationUsedByUserId, delegationReason, insertedDate, versionPk, versionSk,
-        changes);
+        message, delegationUsedByUserId, delegationReason, insertedDate, versionPk, versionSk, slug,
+        versionKey, changes);
   }
 
   private DynamoDbShardKey buildActivityKey(final String siteId, final String pk,
@@ -456,6 +460,8 @@ public class ActivityRecordBuilder implements DynamoDbShardEntityBuilder<Activit
     webhookId = (String) resourceIds.get("webhookId");
     locale = (String) resourceIds.get("locale");
     documentId = (String) resourceIds.get("documentId");
+    slug = (String) resourceIds.get("slug");
+    versionKey = (String) resourceIds.get("versionKey");
     artifactId = (String) resourceIds.get("artifactId");
     entityId = (String) resourceIds.get("entityId");
     mappingId = (String) resourceIds.get("mappingId");

@@ -51,3 +51,4 @@ public enum UserActivityType {
   /** SSO Token Grant. */
   SSO_TOKEN_GRANT
 }
+

@@ -33,6 +33,7 @@ import java.util.Arrays;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -239,7 +240,90 @@ public class ActivityRecordBuilderTest {
   }
 
   @Test
+  void testBuildShortlinkMetadataPinned() {
+    // given
+    ActivityRecordBuilder builder = new ActivityRecordBuilder("", "").resource("documents")
+        .resourceIds(Map.of("slug", "pinned-link", "documentId", "doc-1", "versionKey", "pin-1"))
+        .userId(USER_ID).type(UserActivityType.CREATE).status(UserActivityStatus.COMPLETE)
+        .insertedDate(INSERTED_DATE).versionPk("snapshot-pk").versionSk("snapshot-sk");
+
+    // when
+    ActivityRecord record = builder.build(SITE_ID);
+    Map<String, AttributeValue> attributes = record.getAttributes();
+
+    // then
+    assertEquals(AttributeValue.fromS("pin-1"), attributes.get("versionKey"));
+    assertEquals(AttributeValue.fromS("pinned-link"), attributes.get("slug"));
+    assertEquals(AttributeValue.fromS("doc-1"), attributes.get("documentId"));
+    assertEquals("site1/doc#doc-1", record.key().key().pk());
+    assertEquals("snapshot-pk", record.versionPk());
+    assertEquals("snapshot-sk", record.versionSk());
+  }
+
+  @Test
+  void testBuildShortlinkMetadataUnpinned() {
+    // given
+    ActivityRecordBuilder builder = new ActivityRecordBuilder("", "").resource("documents")
+        .resourceIds(Map.of("slug", "latest-link", "documentId", "doc-1")).userId(USER_ID)
+        .type(UserActivityType.CREATE).status(UserActivityStatus.COMPLETE)
+        .insertedDate(INSERTED_DATE);
+
+    // when
+    Map<String, AttributeValue> attributes = builder.build(SITE_ID).getAttributes();
+
+    // then
+    assertEquals(AttributeValue.fromS("latest-link"), attributes.get("slug"));
+    assertFalse(attributes.containsKey("versionKey"));
+  }
+
+  @Test
   void testBuildSsoTokenGrant() {
     assertBuildKey("ssoTokenGrant", Map.of(), "globalActivity#", "ssoTokenGrant");
+  }
+
+  @Test
+  void testCanonicalConstructorOmitsShortlinkMetadata() {
+    // given
+    ActivityRecord original = new ActivityRecordBuilder("", "").resource("documents")
+        .resourceIds(Map.of("documentId", "doc-1")).userId(USER_ID).type(UserActivityType.CREATE)
+        .status(UserActivityStatus.COMPLETE).insertedDate(INSERTED_DATE).build(SITE_ID);
+
+    // when
+    ActivityRecord record = new ActivityRecord(original.key(), original.resource(), original.type(),
+        original.status(), original.sourceIpAddress(), original.source(), original.userId(),
+        original.schema(), original.classificationId(), original.mappingId(), original.rulesetId(),
+        original.ruleId(), original.entityTypeId(), original.entityId(), original.documentId(),
+        original.artifactId(), original.workflowId(), original.attributeKey(), original.queueId(),
+        original.webhookId(), original.locale(), original.apiKey(), original.controlPolicy(),
+        original.message(), original.delegationUsedByUserId(), original.delegationReason(),
+        original.insertedDate(), original.versionPk(), original.versionSk(), original.slug(),
+        original.versionKey(), original.changes());
+    Map<String, AttributeValue> attributes = record.getAttributes();
+
+    // then
+    assertEquals(original.getAttributes(), attributes);
+    assertFalse(attributes.containsKey("slug"));
+    assertFalse(attributes.containsKey("versionKey"));
+  }
+
+  @Test
+  void testResourceIdsClearShortlinkMetadata() {
+    // given
+    ActivityRecordBuilder builder = new ActivityRecordBuilder("", "").resource("documents")
+        .resourceIds(
+            Map.of("documentId", "old-document", "slug", "old-link", "versionKey", "old-pin"))
+        .userId(USER_ID).type(UserActivityType.CREATE).status(UserActivityStatus.COMPLETE)
+        .insertedDate(INSERTED_DATE);
+
+    // when
+    ActivityRecord record =
+        builder.resource("documents").resourceIds(Map.of("documentId", "doc-1")).build(SITE_ID);
+    Map<String, AttributeValue> attributes = record.getAttributes();
+
+    // then
+    assertFalse(attributes.containsKey("slug"));
+    assertFalse(attributes.containsKey("versionKey"));
+    assertEquals(AttributeValue.fromS("doc-1"), attributes.get("documentId"));
+    assertEquals("site1/doc#doc-1", record.key().key().pk());
   }
 }

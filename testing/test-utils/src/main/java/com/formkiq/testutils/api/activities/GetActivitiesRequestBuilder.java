@@ -38,7 +38,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 /**
- * Builder for Get Document Request.
+ * Builder for site-scoped resource activity requests.
  */
 public class GetActivitiesRequestBuilder implements HttpRequestBuilder<GetActivitesResponse> {
 

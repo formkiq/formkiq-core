@@ -123,6 +123,7 @@ Follow these stages for every implementation task. Investigation-only and review
 - Java code formatted via Spotless/Eclipse profile (`spotless.eclipseformat.xml`); let the formatter decide indentation and wrapping.
 - Use descriptive, AWS-aligned names for modules/resources (e.g., `apps/lambda-s3`, `adapters/aws/dynamodb`), and keep package names consistent with service boundaries.
 - Prefer immutable data where practical; validate inputs at module edges (API handlers, S3 triggers, event listeners).
+- Prefer existing `com.formkiq.strings.Strings` helpers for null, empty, and blank checks instead of inline null/string predicates. Use `isEmpty` or `isEmptyWithTrim` according to the intended whitespace semantics; checking blankness must not rewrite identifiers.
 
 ## Testing Guidelines
 - Default to JUnit tests in `src/test/java`; mirror package structure of the code under test.
