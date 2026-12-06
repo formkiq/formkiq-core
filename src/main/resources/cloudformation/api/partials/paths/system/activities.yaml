@@ -246,6 +246,12 @@ components:
           $ref: '#/components/schemas/ActivityDelegation'
         documentId:
           description: Document Identifier
+        slug:
+          type: string
+          description: Slug of the document ShortLink created by this activity.
+        versionKey:
+          type: string
+          description: Pinned document version selected when creating the document ShortLink, when applicable.
         artifactId:
           description: Document Artifact Identifier
         attributeKey:

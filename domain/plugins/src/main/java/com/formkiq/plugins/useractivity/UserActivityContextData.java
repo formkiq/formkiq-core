@@ -35,5 +35,18 @@ import java.util.Map;
  */
 public record UserActivityContextData(ActivityResourceType resourceType,
     UserActivityType activityType, Map<String, ChangeRecord> changeRecords,
-    Map<String, Object> properties) {
+    Map<String, Object> properties, UserActivityPayload payload) {
+  /**
+   * Creates a context using the existing HTTP-derived payload behavior.
+   *
+   * @param contextResource resource type
+   * @param contextType activity type
+   * @param contextChanges changes
+   * @param contextProperties resource properties
+   */
+  public UserActivityContextData(final ActivityResourceType contextResource,
+      final UserActivityType contextType, final Map<String, ChangeRecord> contextChanges,
+      final Map<String, Object> contextProperties) {
+    this(contextResource, contextType, contextChanges, contextProperties, null);
+  }
 }

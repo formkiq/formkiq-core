@@ -30,6 +30,8 @@ import com.formkiq.aws.dynamodb.useractivities.UserActivityType;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Objects;
 import java.util.Map;
 import java.util.ArrayList;
 
@@ -105,11 +107,28 @@ public class UserActivityContext {
   public static void setCreate(final ActivityResourceType resourceType,
       final Map<String, AttributeValue> attributes, final Map<String, Object> properties) {
 
-    Map<String, ChangeRecord> changes = new AttributeValuesToChangeRecordFunction(
-        Map.of("documentId", resourceType.getDocumentIdParam())).apply(null, attributes);
-    set(resourceType, UserActivityType.CREATE, changes, properties);
+    setCreate(resourceType, attributes, properties, null);
   }
 
+  /**
+   * Appends a creation using the shared attribute conversion and optional prepared payload.
+   *
+   * @param resourceType activity resource
+   * @param attributes safe creation metadata, not an unfiltered database record
+   * @param properties properties for the existing request-derived mode
+   * @param payload complete prepared payload, or null for existing request-derived behavior
+   */
+  public static void setCreate(final ActivityResourceType resourceType,
+      final Map<String, AttributeValue> attributes, final Map<String, Object> properties,
+      final UserActivityPayload payload) {
+    Map<String, ChangeRecord> changes = new AttributeValuesToChangeRecordFunction(
+        Map.of("documentId", resourceType.getDocumentIdParam())).apply(null, attributes);
+    if (payload == null) {
+      set(resourceType, UserActivityType.CREATE, changes, properties);
+    } else {
+      setPrepared(resourceType, UserActivityType.CREATE, changes, payload);
+    }
+  }
 
   /**
    * Set the delete user activity context for the current thread.
@@ -121,6 +140,7 @@ public class UserActivityContext {
       final Map<String, AttributeValue> attributes) {
     setDelete(resourceType, attributes, Map.of());
   }
+
 
   /**
    * Set the delete user activity context for the current thread.
@@ -135,6 +155,29 @@ public class UserActivityContext {
     Map<String, ChangeRecord> changes = new AttributeValuesToChangeRecordFunction(
         Map.of("documentId", resourceType.getDocumentIdParam())).apply(attributes, null);
     set(resourceType, UserActivityType.DELETE, changes, properties);
+  }
+
+  /**
+   * Appends a complete prepared activity without capturing request or response payloads.
+   * 
+   * @param resourceType resource type
+   * @param type activity type
+   * @param data producer-owned safe changes
+   * @param payload complete safe payload and persistence effects
+   */
+  public static void setPrepared(final ActivityResourceType resourceType,
+      final UserActivityType type, final Map<String, ChangeRecord> data,
+      final UserActivityPayload payload) {
+    Objects.requireNonNull(payload, "payload");
+    Map<String, ChangeRecord> changes = new HashMap<>(data);
+    if (UserActivityType.UPDATE.equals(type)) {
+      changes.remove("insertedDate");
+      changes.remove("lastModifiedDate");
+    }
+    if (!UserActivityType.UPDATE.equals(type) || !changes.isEmpty()) {
+      CONTEXT.get().add(new UserActivityContextData(resourceType, type, Map.copyOf(changes),
+          payload.resourceIds(), payload));
+    }
   }
 
   /**
