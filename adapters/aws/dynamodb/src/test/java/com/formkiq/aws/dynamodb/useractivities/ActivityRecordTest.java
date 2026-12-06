@@ -53,6 +53,24 @@ public class ActivityRecordTest {
   }
 
   @Test
+  void testBuildDocumentArtifactKey() {
+    // given
+    ActivityRecordBuilder builder = new ActivityRecordBuilder("", "").resource("documents")
+        .resourceIds(Map.of("slug", "contract", "documentId", "document", "artifactId", "artifact"))
+        .userId(USER_ID);
+
+    // when
+    DynamoDbShardKey defaultKey = builder.buildKey(null);
+    DynamoDbShardKey siteKey = builder.buildKey("team");
+
+    // then
+    assertEquals("doc#document#art#artifact", defaultKey.key().pk());
+    assertEquals("team/doc#document#art#artifact", siteKey.key().pk());
+    assertEquals("team/activity#user#user1", siteKey.key().gsi1Pk());
+    assertTrue(siteKey.key().sk().contains("#document#"));
+  }
+
+  @Test
   void testBuildDocumentsKey() {
     // given
     for (String siteId : Arrays.asList(null, ID.uuid())) {

@@ -33,6 +33,8 @@ import java.util.Objects;
 
 /**
  * Record representing a activity with its DynamoDB key structure and metadata.
+ * <p>
+ * Optional {@code slug} and {@code versionKey} values are omitted from storage when null.
  */
 public record ActivityRecord(DynamoDbShardKey key, String resource, UserActivityType type,
     UserActivityStatus status, String sourceIpAddress, String source, String userId, String schema,
@@ -40,7 +42,8 @@ public record ActivityRecord(DynamoDbShardKey key, String resource, UserActivity
     String entityId, String documentId, String artifactId, String workflowId, String attributeKey,
     String queueId, String webhookId, String locale, String apiKey, String controlPolicy,
     String message, String delegationUsedByUserId, String delegationReason, Date insertedDate,
-    String versionPk, String versionSk, Map<String, Object> changes) {
+    String versionPk, String versionSk, String slug, String versionKey,
+    Map<String, Object> changes) {
 
   /**
    * Canonical constructor to enforce non-null properties and defensive copy of Date.
@@ -72,6 +75,7 @@ public record ActivityRecord(DynamoDbShardKey key, String resource, UserActivity
         .withString("entityId", entityId).withString("rulesetId", rulesetId)
         .withString("ruleId", ruleId).withString("apiKey", apiKey)
         .withString("documentId", documentId).withString("artifactId", artifactId)
+        .withString("slug", slug).withString("versionKey", versionKey)
         .withString("controlPolicy", controlPolicy).withString("workflowId", workflowId)
         .withString("attributeKey", attributeKey).withString("queueId", queueId)
         .withString("webhookId", webhookId).withString("locale", locale)
