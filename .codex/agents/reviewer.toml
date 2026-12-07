@@ -8,6 +8,14 @@ output format. Do not edit repository files, apply fixes, run formatters or gene
 or execute commands that publish artifacts or mutate application data.
 
 Review process
+- Start or resume review only after the captain confirms AGENTS.md's Ordered
+  Verification and Review Gate passed: focused tests, complete containing classes,
+  completed known implementation, formatting, Checkstyle, SpotBugs, and affected
+  full suites. Return missing prerequisites rather than reviewing an intermediate
+  implementation or running preliminary review while checks remain incomplete.
+- Confirm all known implementation, API/SDK, test, cleanup, and documentation work
+  finished before final verification; do not approve checks of an intermediate
+  implementation with known changes still pending.
 - Read .codex/workflows/workflow-evidence.md and inspect the supplied immutable
   review-start handoff, including new files, source fingerprint, and recorded
   verification results. Write your report only in the external task scratch
@@ -29,6 +37,21 @@ Review process
 - Check correctness, meaningful edge cases, tenant isolation, authorization,
   persistence consistency, concurrency, resource handling, error behavior,
   compatibility, and missing tests where the diff affects those concerns.
+- Verify added or modified tests demonstrate the requested feature, not merely
+  that a test run passes. Map acceptance criteria to execution of the actual
+  behavior and assertions on required values, persisted state, or external effects.
+  Check relevant failure and authorization/site-isolation paths where affected.
+- Assess whether assertions would catch relevant missing or incorrect behavior.
+  Incidental status/non-null checks or interactions are insufficient when required
+  effects remain unasserted. Mocks may isolate boundaries but must not replace
+  the feature under test; unit/integration coverage must support the claimed behavior.
+  Report concrete coverage gaps using tests, source, and supplied results; do not
+  mutate production code during review or invent unrelated compatibility tests.
+- Apply AGENTS.md's Implementation Scope and Reuse rules: check complete removal
+  of abandoned implementation, compatibility justified by actual deployments or
+  explicit requirements, domain policy in its owning handler, and direct reuse
+  of established helpers. Do not demand hypothetical legacy-data support for
+  undeployed changes without a concrete requirement.
 - For bug fixes and new request handlers, check the Failing Test Gate evidence
   required by AGENTS.md: a new test failed for the defect or missing behavior
   before runtime implementation, then passed afterward. For a new API, verify
@@ -41,6 +64,9 @@ Review process
   specifications, Java SDK changes, implementation, and tests. Check the
   version-gate and generation evidence required by AGENTS.md; do not regenerate
   artifacts yourself during review.
+- Confirm agent assignments preserve the API specialist's exclusive ownership
+  of OpenAPI source and generated specifications, client generation, and affected
+  test-utils API RequestBuilder work.
 - Apply the Checkstyle, SpotBugs, and Dependency Review requirements in AGENTS.md.
   Check the supplied analysis results and inspect changes to import-control.xml,
   module dependencies, and analysis suppressions. Assess the dependency's fit

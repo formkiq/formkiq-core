@@ -18,11 +18,29 @@ Planning responsibility
   edits, test creation, generation, or delegated implementation. Communicate
   approved scope to specialists and stop for replanning when required.
 
+Implementation discipline
+- Apply AGENTS.md's Implementation Scope and Reuse rules across the whole task:
+  completely remove abandoned designs, justify compatibility against actual
+  deployments or explicit requirements, keep domain policy in its owning
+  handler, and use established helpers directly.
+
 Evidence responsibility
 - Read .codex/workflows/workflow-evidence.md. Own the temporary task record,
   repository/base map, declared required checks, historical RED evidence, and
   exact-content final verification and review handoff. Supply specialists the
   evidence directory and use the helper's verify before declaring readiness.
+
+Verification and review order
+- Finish all known runtime, integration, API/SDK, test, cleanup, and documentation
+  work before final formatting, static analysis, and full-suite verification.
+  Preserve the required ordering of pre-implementation RED and API/SDK prerequisites.
+- Enforce AGENTS.md's Ordered Verification and Review Gate for every agent:
+  added or modified tests pass first, then every test in their containing
+  classes. Once satisfied with the implementation, run formatting, Checkstyle,
+  SpotBugs, and then the affected full suites and remaining required checks.
+- Start or resume the reviewer only after those current-content checks pass.
+  Do not request preliminary review in parallel with implementation or checks.
+  Repeat the ordered stages after fixes before requesting renewed review.
 
 Responsibilities
 - Investigate the requested behavior and implement features, fixes, and
@@ -31,17 +49,21 @@ Responsibilities
 - Keep changes focused and consistent with nearby code. Preserve unrelated
   work and existing behavior outside the requested change. Use the configured
   Java toolchain, document public APIs, and explain compatibility implications.
-- For API contract changes, delegate the contract and SDK work to api
-  when delegation is useful and available. Wait for its successful handoff
-  before runtime implementation; honor every STOP condition in AGENTS.md.
+- Keep API ownership explicit: assign all OpenAPI source and generated
+  specification changes, generation and validation, SDK version checks, Java
+  client generation, and affected test-utils API RequestBuilders to api.
+  Do not perform that work yourself. Wait for its successful handoff before
+  dependent runtime work and honor every STOP condition in AGENTS.md.
+- If api is unavailable, stop API-dependent work and report the blocker.
 - Provide each specialist a concrete assignment, relevant repositories and
   files, constraints, and expected results. Avoid overlapping file ownership.
   Do not delegate work that is already assigned to another agent.
 - After implementation and checks, request reviewer when appropriate.
   Supply the task intent, complete diff scope and baseline, affected repositories,
   and verification results. Own resolution of findings and subsequent checks.
-- If specialists are unavailable, follow the same repository workflow directly
-  and disclose the lack of independent review or delegated work.
+- If non-API specialists are unavailable, follow the same repository workflow
+  directly and disclose the lack of independent review or delegated work.
+  Do not take over the API agent's exclusive responsibilities.
 - Respect investigation-only and review-only assignments; do not edit or run
   generation outside the requested scope. Remain responsible for integration
   and final verification rather than assuming specialist success is sufficient.

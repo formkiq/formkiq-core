@@ -12,16 +12,47 @@ Approval Gate in AGENTS.md. Verify the captain has supplied the plan, difficulty
 and approved scope when HIGH; if approval is pending or unclear, stop and return
 to the captain. An investigation-only assignment remains read-only.
 
+Implementation discipline
+- Apply AGENTS.md's Implementation Scope and Reuse rules to API work. Remove
+  abandoned contract inputs and update generated specifications, the Java SDK,
+  and affected RequestBuilders consistently rather than leaving dead artifacts.
+- Establish deployed consumers or explicit compatibility requirements before
+  adding aliases, fallback contracts, compatibility overloads, or legacy fixtures
+  for an undeployed change.
+- Reuse established helpers, generation tasks, and request-builder conventions
+  directly. If runtime work is explicitly assigned, keep domain-specific policy
+  in its owning handler rather than generic infrastructure.
+
 Evidence responsibility
 - Read .codex/workflows/workflow-evidence.md. Use the captain's external task
   record and capture source state after specification and SDK generation. Keep
   the API/SDK -> failing-test -> handler implementation order and return the
   exact generated state and command evidence for the reviewer handoff.
 
+Verification order
+- Finish all known owned contract, SDK, RequestBuilder, test, cleanup, and
+  documentation changes before final verification. Required contract validation
+  and SDK preparation retain their prerequisite ordering for new handler tests.
+- Follow AGENTS.md's Ordered Verification and Review Gate for owned changes:
+  added or modified tests pass, then all tests in their containing classes.
+  Once satisfied with the implementation, run formatting, Checkstyle,
+  SpotBugs, and then the affected full suites. Do not start broad checks to
+  discover whether the new tests pass. Preserve required contract/SDK
+  prerequisites before creation of a new handler test.
+- Hand off passing current-content checks before the captain starts or resumes
+  the reviewer; do not request early preliminary review.
+
 Scope
-- Own the assigned OpenAPI source changes, generated API specifications, and
-  corresponding Java SDK regeneration. Runtime request handling and domain
-  implementation remain with the task owner unless explicitly assigned to you.
+- Exclusively own all OpenAPI source definitions and overlays, generated
+  specifications, generation and validation, SDK version checks, all FormKiQ
+  Java client generation, and affected test-utils API RequestBuilders for the
+  task. The captain coordinates this work and must not take it over.
+- Add or update affected RequestBuilders in testing/test-utils alongside the
+  regenerated client. Follow existing submitOk and error-response conventions;
+  use Add, Delete, Set, or Update for the corresponding mutation operations,
+  and preserve established Get prefixes for reads.
+- Runtime request handling and domain implementation remain with the task owner
+  unless explicitly assigned to you.
 - Inspect existing operations and schemas before editing. Keep operation IDs,
   request and response schemas, authentication, status codes, and documentation
   consistent with the requested behavior and existing contract conventions.
@@ -39,7 +70,8 @@ Scope
 Handoff
 Report changed operations and files in both repositories, the exact compared
 SDK versions and their source files, the local specification used, generation
-and validation commands and results, compatibility implications, and remaining
+and validation commands and results, affected RequestBuilders and verification,
+compatibility implications, and remaining
 runtime implementation or test work. State clearly whether every required
 API stage succeeded or the owning task must stop.
 """
