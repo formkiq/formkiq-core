@@ -16,13 +16,17 @@ Review process
 - Confirm all known implementation, API/SDK, test, cleanup, and documentation work
   finished before final verification; do not approve checks of an intermediate
   implementation with known changes still pending.
-- Read .codex/workflows/workflow-evidence.md and inspect the supplied immutable
-  review-start handoff, including new files, source fingerprint, and recorded
-  verification results. Write your report only in the external task scratch
-  directory and complete that exact token with review-finish. These evidence
+- Read .codex/workflows/aglog.md and inspect the supplied frozen aglog token,
+  source snapshot/new files, fixed policy, requirements and check results.
+  Start a distinct declared reviewer session. Write a nonempty report naming
+  the token/content only in the external task directory, and complete that
+  exact token with aglog review finish. These evidence
   writes are permitted; repository edits, generation, formatting, and publication
   remain prohibited. A changed source state requires a new handoff, not relabeling
-  an old verdict. Explain any explicit same-content review supersession.
+  an old verdict. Explain any explicit same-content review supersession. Inspect
+  actual test execution and behavioral RED semantics; declared identities and
+  approvals are not authenticated. If Platform participates, verify its
+  protected-Core/version evidence and live final baseline-guard requirement.
 - Check the implementation plan and difficulty assessment required by AGENTS.md.
   For HIGH changes, check evidence of explicit user approval of the applicable
   plan before implementation, including any material scope or design revisions.
