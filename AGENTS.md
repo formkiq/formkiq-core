@@ -169,3 +169,10 @@ Finish all known implementation, contract/SDK, test, cleanup, and documentation 
 ## Security & Configuration Tips
 - Do not commit AWS credentials; rely on `~/.aws/credentials` profiles or runtime environment vars.
 - Keep generated CloudFormation outputs reproducible: run Gradle tasks instead of manual edits, and verify hashes produced by `ytt` specs.
+
+### AWS profile `dev`: invalid credentials
+
+- For any workflow using AWS profile `dev`, **STOP immediately** when missing, invalid, or expired AWS credentials or an unusable SSO session are detected. Report exactly: **AWS dev credentials are invalid.**
+- Stop the current AWS-dependent workflow, including remaining commands and test suites. Preserve completed results. Do not retry authentication failures, switch profiles, run `aws sso login`, refresh/change credentials, or repair the environment on your own; wait for user instructions.
+- Apply this to AWS CLI, FK CLI, and SDK errors from Gradle/tests. Inspect actual command output or test failures as well as exit status; a zero exit code does not override an authentication error. Examples include `ExpiredToken`, `InvalidClientTokenId`, `InvalidAccessKeyId`, `UnrecognizedClientException`, and failed/expired SSO authentication.
+- Do not label ordinary permission-denied (`AccessDenied`), DNS/network failures, application assertions, or expected negative-test responses as invalid `dev` credentials without evidence of an actual AWS credential/session failure. For test execution, handle errors from the requested test command; this rule adds no preflight credential-validation step.
