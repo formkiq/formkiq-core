@@ -1,0 +1,15 @@
+{
+  "name": "formkiq-core-task-v1",
+  "checks": [
+    {"name": "focused", "command": ["./gradlew", ":MODULE:test", "--tests", "TEST_METHOD"], "require_red": true, "red_before_actions": true},
+    {"name": "classes", "command": ["./gradlew", ":MODULE:test", "--tests", "TEST_CLASS"]},
+    {"name": "quality", "command": ["./gradlew", ":MODULE:spotlessCheck", ":MODULE:checkstyleMain", ":MODULE:checkstyleTest", ":MODULE:spotbugsMain"]},
+    {"name": "suites", "command": ["./gradlew", ":MODULE:test"]}
+  ],
+  "ordered_checks": true,
+  "require_review": true,
+  "require_different_reviewer": true,
+  "require_decision_outcomes": true,
+  "require_assumption_dispositions": true,
+  "blocking_severities": ["critical", "high"]
+}
