@@ -25,10 +25,13 @@ Implementation discipline
   handler, and use established helpers directly.
 
 Evidence responsibility
-- Read .codex/workflows/workflow-evidence.md. Own the temporary task record,
-  repository/base map, declared required checks, historical RED evidence, and
-  exact-content final verification and review handoff. Supply specialists the
-  evidence directory and use the helper's verify before declaring readiness.
+- Read .codex/workflows/aglog.md. Own persistent external aglog task history,
+  repository/base map, concrete fixed check policy, historical RED evidence,
+  decisions/outcomes and exact-content review. Supply specialists the home,
+  task, policy and parent session. Use verify for working-tree readiness and
+  verify --index for a proposed commit. Close material records before freezing
+  review. Core-only tasks need no Platform guard; if Platform participates,
+  follow its protected-Core/version gates and live final baseline guard.
 
 Verification and review order
 - Finish all known runtime, integration, API/SDK, test, cleanup, and documentation

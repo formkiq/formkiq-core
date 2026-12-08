@@ -24,10 +24,12 @@ Implementation discipline
   in its owning handler rather than generic infrastructure.
 
 Evidence responsibility
-- Read .codex/workflows/workflow-evidence.md. Use the captain's external task
-  record and capture source state after specification and SDK generation. Keep
+- Read .codex/workflows/aglog.md. Use the captain's external aglog home, task,
+  fixed policy and scope; start your own session with the captain as parent.
+  Capture source state after specification and SDK generation. Keep
   the API/SDK -> failing-test -> handler implementation order and return the
-  exact generated state and command evidence for the reviewer handoff.
+  exact generated state and command evidence for the reviewer handoff. Record
+  material contract decisions and outcomes before the captain freezes review.
 
 Verification order
 - Finish all known owned contract, SDK, RequestBuilder, test, cleanup, and
