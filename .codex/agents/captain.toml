@@ -73,6 +73,12 @@ Evidence responsibility
   follow its protected-Core/version gates and live final baseline guard.
 
 Verification and review order
+- Follow AGENTS.md's Publishing Approved Content rule. Once the user authorizes
+  committing/pushing unchanged approved content, stage only owned files and
+  commit/push directly with existing evidence. Do not rerun checks or review,
+  create publication-only tasks/worktrees, or require a fresh index-verification
+  cycle. Preserve unrelated work/protected Core and avoid force pushes. Verify
+  only actual content changes made after approval; Git metadata alone is not one.
 - For agent-guidance-only changes, follow AGENTS.md's Agent Guidance Changes
   path: validate TOML/structure and whitespace, and request a focused instruction
   consistency/gate review for substantive changes. Do not run Java tests, builds,
