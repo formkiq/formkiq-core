@@ -4,6 +4,53 @@
 paths:
   #@overlay/match missing_ok=True
   /shortlinks:
+    get:
+      operationId: GetShortlinks
+      summary: Get shortlinks
+      description: |-
+        Return a page of short-link metadata for the selected site.
+        Requires the Shortlinks Add-On Module and READ_SYSTEM_MANAGEMENT on that site.
+        The optional siteId query parameter selects the site; limit and next control pagination.
+        The limit defaults to 10 when omitted, nonnumeric, outside the supported integer range,
+        or less than 1. Unrecognized or expired public next tokens are ignored,
+        returning the first page of results.
+        Listing short links does not resolve their targets or consume any uses.
+        Stored targetUrl values are returned unchanged, including already signed URLs;
+        listing does not generate a new target URL. Internal download details, database
+        keys, and separate authorization bookkeeping fields are not returned.
+      x-formkiq-required-permission: READ_SYSTEM_MANAGEMENT
+      tags:
+        - Shortlinks
+      parameters:
+        - $ref: '#/components/parameters/siteIdParam'
+        - $ref: '#/components/parameters/limitParam'
+        - $ref: '#/components/parameters/nextParam'
+      responses:
+        '200':
+          description: A page of short links for the selected site.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Allow-Methods:
+              $ref: '#/components/headers/AccessControlAllowMethods'
+            Access-Control-Allow-Headers:
+              $ref: '#/components/headers/AccessControlAllowHeaders'
+            Cache-Control:
+              description: Short-link metadata responses use no-store.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetShortlinksResponse'
+        '401':
+          description: Authentication is required.
+        '403':
+          description: The caller lacks READ_SYSTEM_MANAGEMENT on the selected site.
+      security:
+        - ApiAuthorization: []
+      x-amazon-apigateway-integration:
+        $ref: "#/components/x-amazon-apigateway-integrations/lambdaApi200"
     post:
       operationId: AddShortlink
       summary: Add shortlink
@@ -188,6 +235,66 @@ paths:
 
 components:
   schemas:
+    #@overlay/match missing_ok=True
+    GetShortlinksResponse:
+      type: object
+      required:
+        - shortlinks
+      properties:
+        shortlinks:
+          type: array
+          description: Short links for the selected site. Empty when no results are available.
+          items:
+            $ref: '#/components/schemas/Shortlink'
+        next:
+          type: string
+          description: Next page of results token. Omitted when no further page is available.
+
+    #@overlay/match missing_ok=True
+    Shortlink:
+      type: object
+      description: Short-link management metadata. Stored targetUrl values may be signed and are returned unchanged. Internal download details, database keys, and separate authorization bookkeeping fields are not returned.
+      required:
+        - slug
+        - url
+        - access
+        - insertedDate
+      properties:
+        slug:
+          type: string
+          description: Short-link slug.
+        url:
+          type: string
+          description: Short URL used to resolve this link.
+        targetUrl:
+          type: string
+          description: Stored target URL, returned unchanged even when already signed. Omitted when no target URL is stored.
+        document:
+          $ref: '#/components/schemas/ShortlinkDocumentTarget'
+        access:
+          type: string
+          description: Whether redemption is public or requires authentication.
+          enum:
+            - authenticated
+            - public
+        insertedDate:
+          type: string
+          format: date-time
+          description: UTC timestamp when the short link was created.
+        expiresAt:
+          type: string
+          format: date-time
+          description: UTC expiration timestamp. Omitted when the link has no configured expiration.
+        maxUses:
+          type: integer
+          minimum: 1
+          description: Maximum number of successful redemptions. Omitted when uses are unlimited.
+        useCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Number of successful redemptions recorded for a usage-limited link. Omitted when no usage counter is maintained.
+
     #@overlay/match missing_ok=True
     AddShortlinkRequest:
       type: "object"

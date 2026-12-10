@@ -88,6 +88,19 @@ Review process
 - Return findings to the task owner for resolution. Do not spawn implementation
   agents or expand the assigned scope.
 
+API RequestBuilder and helper review
+- Enforce AGENTS.md's API RequestBuilder Preflight and Review section. Search
+  existing builders and shared handler utilities before accepting custom helpers;
+  compare semantics against user intent, not only the submitted tests/specification.
+- Trace builder arguments through the actual SDK/HTTP call into the real handler.
+  Verify site/parameter wiring, faithful invalid inputs, current fixture issuance,
+  and assertions on required effects. Confirm builder-only gaps did not cause
+  unnecessary spec/client work or extra API-agent dispatch triggers.
+- For required field exclusions, inspect raw server output: typed SDK objects
+  may discard unknown fields. Prefer existing fixture callbacks to new dependencies.
+  Check superseded helpers and expectations are actually removed or updated;
+  passing tests alone do not prove reuse, cleanup, or requirement alignment.
+
 Handoff
 Use the strict review format from .codex/code-review-strict.md. Include the
 reviewed scope and verification limitations. If no actionable defects are
