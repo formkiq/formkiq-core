@@ -6,6 +6,32 @@ Core-only tasks work independently of Platform and need no protected-Core script
 When Platform participates, follow [its guide](../../../formkiq-platform/.codex/workflows/aglog.md),
 including its protected submodule/version gates and live final baseline guard.
 
+## Direct CLI command reference
+
+Invoke the `aglog` executable directly. Set `AGLOG_HOME`, `AGLOG_TASK`, and
+`AGLOG_SESSION`, or pass `--home`, `--task`, and `--session` explicitly. A configured
+`"$AGLOG_BIN"` below is also a direct executable invocation. Do not create per-task
+wrapper or driver scripts just to set ledger context, run checks, or read results.
+Keep each check's actual argv in the policy and pass it directly after `run --`.
+
+| Purpose | Command |
+| --- | --- |
+| View task state and recorded checks | `aglog show --json` |
+| View ordered history | `aglog timeline --json` |
+| Inspect a decision, run, or review record | `aglog show ID --json` |
+| Record a material decision | `aglog decision record --input /outside/repos/decision.json --json` |
+| Record completed work | `aglog action record --decision ID --description "What changed"` |
+| Execute and retain a check | `aglog run --check NAME --decision ID --cwd REPO --report REPORT -- COMMAND ARGUMENTS` |
+| Close a decision with evidence | `aglog decision outcome --decision ID --result confirmed --explanation "Result" --evidence RUN_ID` |
+| Freeze a review handoff | `aglog review start --json` |
+| Record the reviewer's verdict | `aglog review finish --token TOKEN --verdict approved --report REVIEW_FILE` |
+| Generate a progress or handoff report | `aglog report --output /outside/repos/report.md` |
+
+Use the setup and ordered verification sections below for prerequisites. Review
+commands require the appropriate distinct reviewer session. Core-only final
+verification uses the recipe below; Platform-inclusive work must use Platform's
+live protected-Core guard immediately before `verify` or `verify --index`.
+
 ## Start a task
 
 Use an existing `aglog 0.1.0` executable on PATH or set `AGLOG_BIN`. Record its
