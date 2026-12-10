@@ -1,5 +1,5 @@
 # Stage 1: Build native image and create ZIP
-FROM ghcr.io/graalvm/native-image-community:25 AS builder
+FROM ghcr.io/graalvm/native-image-community:25.0.2 AS builder
 
 ENV BUILD_HOME=/root/build
 
