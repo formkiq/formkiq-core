@@ -73,6 +73,25 @@ Specialists share the home/task/policy and start sessions with `--parent CAPTAIN
 
 ## Record decisions and verify
 
+Select the verification path in AGENTS.md before declaring checks. For guidance-only
+changes, declare syntax/structure, whitespace, and applicable guard checks; use a
+focused guidance review for substantive instructions and no Java verification.
+For a qualified
+Formatting and Cosmetic Checkstyle Exception, declare only the scoped style checks,
+whitespace checks, and applicable protected-Core guard. Record eligibility and the
+reason tests/SpotBugs are omitted; do not copy full-suite checks from a normal-code
+policy. Preserve earlier passing behavioral evidence for cosmetic follow-ups,
+without treating stale results as current. A changed fixed policy requires a new
+task, preserving history. For a formatting-only task, set `require_review:false`
+and `require_different_reviewer:false`; the captain records eligibility and runs
+the reduced checks, without `review start`/`review finish` or a reviewer agent.
+Do not fabricate a review receipt. Other cosmetic Checkstyle fixes permit review
+after the reduced current-content checks pass; mixed reviews ignore formatting-only
+hunks and examine the substantive changes.
+The normal RED/GREEN and full-suite sequence below applies outside that exception.
+Record sensitivity flags using field/file locations, ratings, and redacted context;
+never put raw secrets or personal data in rationale or review-report artifacts.
+
 Record material choices before acting with `decision record --input FILE --json`:
 title, choice, concise rationale, expected outcome, evidence IDs and rejected
 alternatives (or `no_alternative_reason`). Include assumptions/validation plans.

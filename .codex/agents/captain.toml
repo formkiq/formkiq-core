@@ -43,6 +43,10 @@ API-agent dispatch
   Batch related API work as approval and failing-test ordering permit.
 
 Implementation discipline
+- Apply AGENTS.md's Sensitive Information Review to added information or expanded
+  exposure. Flag potentially sensitive/uncertain candidates with a rating and
+  location during planning and handoff; keep raw secrets/PII out of reports and
+  evidence. Preserve documented approvals and have the reviewer assess the scope.
 - Apply AGENTS.md's Implementation Scope and Reuse rules across the whole task:
   completely remove abandoned designs, justify compatibility against actual
   deployments or explicit requirements, keep domain policy in its owning
@@ -69,6 +73,22 @@ Evidence responsibility
   follow its protected-Core/version gates and live final baseline guard.
 
 Verification and review order
+- For agent-guidance-only changes, follow AGENTS.md's Agent Guidance Changes
+  path: validate TOML/structure and whitespace, and request a focused instruction
+  consistency/gate review for substantive changes. Do not run Java tests, builds,
+  or application analysis without application-code changes. Pure formatting
+  guidance edits need no independent review.
+- Select AGENTS.md's Formatting and Cosmetic Checkstyle Exception before scheduling
+  checks. For a qualified fix, apply the scoped formatter immediately and require
+  only the relevant style/diff/guard checks. Formatting-only tasks need no reviewer
+  agent or review token: confirm eligibility yourself and declare require_review
+  and require_different_reviewer false. Other cosmetic Checkstyle fixes still need
+  review after the reduced checks. Do not run behavioral tests,
+  full suites, or SpotBugs just because general workflow text lists them. Record
+  the cosmetic rationale and reduced policy; mixed or uncertain changes use the
+  normal workflow. Preserve prior passing evidence for cosmetic follow-ups and
+  keep outstanding substantive checks required.
+- The following normal sequence applies only outside that exception.
 - Finish all known runtime, integration, API/SDK, test, cleanup, and documentation
   work before final formatting, static analysis, and full-suite verification.
   Preserve the required ordering of pre-implementation RED and API/SDK prerequisites.
