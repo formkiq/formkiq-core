@@ -4,6 +4,9 @@ Scope rules (MUST FOLLOW):
 - Review ONLY the files that were changed in this PR.
 - Do NOT comment on unchanged files, unrelated refactors, or broader system improvements unless the changed code will cause production risk.
 - Assume the code is headed to production in a high-reliability environment.
+- Apply AGENTS.md's scoped verification paths: no review for formatting-only tasks,
+  and skip formatting-only hunks in mixed reviews. Agent-guidance-only changes need
+  syntax/structure and instruction-consistency review, not Java checks or builds.
 
 Inputs provided:
 1) PR description + intent
@@ -38,6 +41,14 @@ Review checklist (focus on the changed code only):
 - Validate all external inputs (HTTP params, headers, files, environment variables, config).
 - Look for injection risks (SQL, template, logging, command, deserialization).
 - Ensure secrets/PII aren’t logged.
+- Apply AGENTS.md's Sensitive Information Review to all added/newly exposed data,
+  including fixtures, responses/headers/errors, logs/audits, docs and artifacts.
+  Flag every potentially sensitive or uncertain candidate with sensitivity rating
+  (Public, Internal, Confidential, Restricted, Uncertain), field/file/surface,
+  audience, confidence/unknowns, impact and action/owner-confirmation question.
+  Assess access, tenant isolation, redaction and retention where relevant. Keep
+  sensitivity distinct from defect severity; acknowledge existing approval for
+  intended disclosure. Never reproduce raw secrets/PII in the finding or report.
 - Check authz/authn assumptions in changed code.
 
 5) Performance & Resource Safety
@@ -64,6 +75,9 @@ Output format (STRICT):
 4) Optional improvements (only if directly relevant to changed code): bullet list
 5) Test recommendations: specific missing tests, named by scenario
 6) Risk notes: any rollout/compatibility concerns + suggested mitigations (feature flag, canary, config guard)
+7) Sensitive-information review: rated, redacted flags and any unresolved owner
+   confirmations, including intentional/approved disclosures; or state that no
+   sensitive-information concerns were identified. Do not omit uncertain items.
 
 Tone:
 - Direct, specific, and production-focused.

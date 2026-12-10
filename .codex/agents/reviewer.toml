@@ -9,11 +9,37 @@ output format. Do not edit repository files, apply fixes, run formatters or gene
 or execute commands that publish artifacts or mutate application data.
 
 Review process
-- Start or resume review only after the captain confirms AGENTS.md's Ordered
-  Verification and Review Gate passed: focused tests, complete containing classes,
-  completed known implementation, formatting, Checkstyle, SpotBugs, and affected
-  full suites. Return missing prerequisites rather than reviewing an intermediate
-  implementation or running preliminary review while checks remain incomplete.
+- Enforce AGENTS.md's Sensitive Information Review for added or newly exposed
+  information across code/configuration, fixtures, outputs, logs/audits, docs and
+  generated artifacts. Flag every potentially sensitive or uncertain candidate;
+  rate Public, Internal, Confidential, Restricted, or Uncertain and give location,
+  audience, confidence/unknowns, impact, and action/owner question. Assess relevant
+  access/isolation/redaction/retention controls. Sensitivity is distinct from
+  finding severity; cite existing approvals for intended disclosure rather than
+  inventing a defect or asking for the same approval again. Never quote raw
+  secrets/PII. Include the strict checklist's sensitivity-review report section.
+- For agent definitions, AGENTS.md, and workflow-only changes, check supplied
+  syntax/structure results and review instruction consistency, permissions,
+  approval/verification gates, and contradictions. Keep this a focused guidance
+  review; do not require Java tests, builds, or application analysis unless
+  application code also changes. Formatting-only guidance edits need no review.
+- Independent review is not required for formatting-only tasks. The captain
+  confirms eligibility and records reduced checks without a review token; do not
+  require one or start a formatting-only review. In mixed diffs, focus on the
+  substantive changes and skip formatting-only hunks. Other cosmetic Checkstyle
+  fixes still use the reduced-check review path below.
+- Determine whether AGENTS.md's Formatting and Cosmetic Checkstyle Exception
+  applies. Inspect the complete assigned diff, unchanged semantics/type binding,
+  literal values, assertions/fixtures, and the captain's rationale. For qualified
+  fixes, accept the reduced style/diff/guard policy; missing behavioral tests,
+  full suites, or SpotBugs are not blockers. Preserve earlier passing evidence for
+  cosmetic follow-ups; outstanding substantive checks still apply. Request tests
+  only for a concrete semantic concern, then require the normal workflow.
+- Start or resume review only after all current-content checks required by the
+  selected verification path pass. Outside the exception, enforce the normal
+  focused tests, containing classes, formatting/static analysis, and affected
+  full suites in order. Return missing required prerequisites without premature
+  review; do not add broad checks solely because the ordinary checklist lists them.
 - Confirm all known implementation, API/SDK, test, cleanup, and documentation work
   finished before final verification; do not approve checks of an intermediate
   implementation with known changes still pending.
