@@ -67,6 +67,12 @@ Follow these stages for every implementation task. Investigation-only and review
 - Custom agent files do not execute a pipeline automatically. The task owner supplies each specialist's scope, affected repositories, review baseline, and expected handoff, then checks the results. Honor the API agent's exclusive ownership and the Failing Test Gate ordering: new API contract and SDK preparation precede the failing handler test; an existing API bug is reproduced before contract or SDK changes. Runtime implementation follows the failing test, and independent review follows passing final verification.
 - When delegating work, assign clear file ownership and avoid concurrent edits to the same files. Do not begin implementation against a pending API contract or continue past a specialist's STOP condition. If non-API specialists are unavailable, perform the same required workflow directly and report that limitation; do not take over API-owned work.
 
+## Publishing Approved Content
+
+- When the user authorizes committing/pushing already approved, unchanged content, stage only the owned files, commit, and push directly using the existing approval and evidence. Do not rerun tests, analysis, sensitivity review, or independent review; do not create another ledger task, worktree, or publication-only verification/index-check cycle solely to commit/push it.
+- Preserve unrelated work and protected-Core state, and use an ordinary non-force push. Routine Git status/path selection is sufficient. Staging, commit metadata, or a new commit ID with identical content does not invalidate approval. If content changes after approval, verify/review only the new changes using the appropriate path before publishing them.
+- This exception takes precedence over generic fresh verification, review-token, and `verify --index` requirements for publication of unchanged approved content. Retain the original evidence without pretending that checks or review ran again.
+
 ## Revision-Bound Verification and Review Evidence
 
 - For implementation tasks, the captain must read `.codex/workflows/aglog.md` and use the external `aglog` CLI as the sole task-evidence authority. Retain persistent decision history outside all participating repositories. Declare repositories, fixed comparison bases, concrete required check commands and policy before recording results; preserve existing dirty work. Keep initial scope/policy fixed and use a new task record when it changes. Leave existing historical evidence untouched; no import or conversion is required.

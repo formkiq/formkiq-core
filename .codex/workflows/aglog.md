@@ -8,6 +8,12 @@ including its protected submodule/version gates and live final baseline guard.
 
 ## Direct CLI command reference
 
+For user-authorized commit/push of unchanged approved content, reuse its existing
+approval/evidence and publish directly under AGENTS.md's Publishing Approved Content
+rule. Do not create a new task, rerun checks/review, or require another index gate
+solely for publication. The fresh verification/index recipes below apply to new
+or changed content requiring verification, not an already approved unchanged diff.
+
 Invoke the `aglog` executable directly. Set `AGLOG_HOME`, `AGLOG_TASK`, and
 `AGLOG_SESSION`, or pass `--home`, `--task`, and `--session` explicitly. A configured
 `"$AGLOG_BIN"` below is also a direct executable invocation. Do not create per-task
