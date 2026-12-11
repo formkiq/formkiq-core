@@ -834,6 +834,7 @@ Resources:
         - IpProtocol: tcp
           FromPort: 443
           ToPort: 443
+          Description: Allow HTTPS from the configured client CIDR or VPC CIDR to the S3 interface endpoint
           CidrIp:
             Fn::If:
               - HasS3InterfaceEndpointClientCidr
@@ -890,16 +891,19 @@ Resources:
         - IpProtocol: tcp
           FromPort: 443
           ToPort: 443
+          Description: Allow HTTPS from private subnet 1 to the SSM interface endpoint
           CidrIp:
             Ref: PrivateSubnet1Cidr
         - IpProtocol: tcp
           FromPort: 443
           ToPort: 443
+          Description: Allow HTTPS from private subnet 2 to the SSM interface endpoint
           CidrIp:
             Ref: PrivateSubnet2Cidr
         - IpProtocol: tcp
           FromPort: 443
           ToPort: 443
+          Description: Allow HTTPS from private subnet 3 to the SSM interface endpoint
           CidrIp:
             Ref: PrivateSubnet3Cidr
 
