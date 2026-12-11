@@ -4,6 +4,9 @@ services:
       - typesense-data:/data
 
   api:
+    depends_on:
+      dynamodb:
+        condition: service_healthy
     environment:
       S3_PRESIGNER_URL: http://minio:9000
       KEYCLOAK_TOKEN_ENDPOINT: null
@@ -16,6 +19,11 @@ services:
 
   dynamodb:
     command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/tmp"]
+    healthcheck:
+      test: ["CMD", "/bin/bash", "-c", "echo > /dev/tcp/127.0.0.1/8000"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
     volumes:
       - dynamodb-data:/home/dynamodblocal/data
 

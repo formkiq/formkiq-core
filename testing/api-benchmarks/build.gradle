@@ -1,6 +1,7 @@
 description = 'FormKiQ API Benchmarks'
 
 dependencies {
+  compileOnly libs.spotbugs.annotations
   implementation project(':testing:test-utils')
   implementation project(':adapters:aws:dynamodb')
   implementation libs.aws.sdk.auth

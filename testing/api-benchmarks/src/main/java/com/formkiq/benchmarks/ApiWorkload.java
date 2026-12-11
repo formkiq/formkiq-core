@@ -36,6 +36,7 @@ import com.formkiq.testutils.api.documents.GetDocumentRequestBuilder;
 import com.formkiq.testutils.api.documents.GetDocumentsRequestBuilder;
 import com.formkiq.testutils.api.documents.SearchDocumentRequestBuilder;
 import com.formkiq.testutils.api.documents.UpdateDocumentRequestBuilder;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -84,6 +85,8 @@ public final class ApiWorkload {
   private final String attributeKey =
       "benchmarkRunId" + UUID.randomUUID().toString().replace("-", "");
   /** Whether the attribute definition still needs cleanup. */
+  @SuppressFBWarnings(value = "AT_STALE_THREAD_WRITE_OF_PRIMITIVE",
+      justification = "Attribute lifecycle is confined to BenchmarkRun orchestration")
   private boolean attributeAllocated;
   /** Persisted attribute definition manifest. */
   private final Path attributeManifest;
@@ -270,6 +273,8 @@ public final class ApiWorkload {
         : fixtures.get(scenario == Scenario.UPDATE_DOCUMENT ? lane : sequence % fixtures.size());
   }
 
+  @SuppressFBWarnings(value = "NP_NULL_ON_SOME_PATH",
+      justification = "The throwing require guard validates request-local SDK responses before use")
   private void invoke(final Scenario scenario, final String id, final int sequence)
       throws ApiException {
     String site = config.siteId();
@@ -317,6 +322,8 @@ public final class ApiWorkload {
    * @return deployed FormKiQ version
    * @throws Exception if setup or readiness verification fails
    */
+  @SuppressFBWarnings(value = "NP_NULL_ON_SOME_PATH",
+      justification = "require throws before the request-local version response can be dereferenced")
   public String prepare() throws Exception {
     var version = new VersionRequestBuilder().submitOk(client, config.siteId()).response();
     require(version != null && version.getVersion() != null);
