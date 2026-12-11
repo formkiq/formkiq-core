@@ -124,7 +124,7 @@ public class TypesenseExtension implements BeforeAllCallback {
   /** Default DynamoDB Port. */
   public static final int DEFAULT_PORT = 8108;
   /** Type Sense Image. */
-  private static DockerImageName image = DockerImageName.parse("typesense/typesense:0.25.1");
+  private static DockerImageName image = DockerImageName.parse("typesense/typesense:30.2");
   /** Extension Store Key. */
   private static final String STORE_KEY = "typesense";
   /** Extension Store Namespace. */
