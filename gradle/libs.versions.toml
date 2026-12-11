@@ -1,13 +1,13 @@
 [versions]
 aws-lambda-core = "1.4.1"
 aws-lambda-events = "3.16.1"
-aws-sdk = "2.57.9"
+aws-sdk = "2.60.3"
 aws-xray = "2.21.2"
 angus-mail = "2.0.5"
 commons-cli = "1.11.0"
 commons-codec = "1.23.0"
 commons-csv = "1.14.1"
-commons-lang3 = "3.21.0"
+commons-lang3 = "3.22.0"
 # Approved exception: this branch uses APIs not yet available in a stable client release.
 formkiq-client = "1.19.2"
 formkiq-graalvm-annotations = "1.2.0"
@@ -23,17 +23,18 @@ jjwt = "0.13.0"
 jna = "5.19.1"
 junit = "6.1.3"
 json = "20260814"
-license-report-plugin = "3.1.5"
+license-report-plugin = "3.1.6"
 # MinIO 9 changes notification/versioning APIs; retain the latest compatible 8.x release.
 minio = "8.6.0"
-mockserver = "9.2.0"
-netty = "4.2.20.Final"
-openapi-generator-plugin = "7.27.0"
+mockserver = "9.4.1"
+netty = "4.2.22.Final"
+openapi-generator-plugin = "7.28.0"
 okhttp = "4.12.0"
 pdfbox = "3.0.8"
-playwright = "1.64.0"
+playwright = "1.65.2"
 poi = "6.0.0"
 slf4j = "2.0.20"
+spotbugs-annotations = "4.9.8"
 # Newer Tess4J releases require a coordinated native Tesseract/Leptonica layer upgrade.
 tess4j = "5.13.0"
 testcontainers = "2.0.5"
@@ -99,6 +100,7 @@ playwright = { module = "com.microsoft.playwright:playwright", version.ref = "pl
 poi-ooxml = { module = "org.apache.poi:poi-ooxml", version.ref = "poi" }
 poi-scratchpad = { module = "org.apache.poi:poi-scratchpad", version.ref = "poi" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+spotbugs-annotations = { module = "com.github.spotbugs:spotbugs-annotations", version.ref = "spotbugs-annotations" }
 tess4j = { module = "net.sourceforge.tess4j:tess4j", version.ref = "tess4j" }
 testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
 testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }

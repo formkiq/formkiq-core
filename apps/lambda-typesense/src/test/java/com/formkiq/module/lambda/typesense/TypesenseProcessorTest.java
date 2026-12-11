@@ -401,8 +401,8 @@ class TypesenseProcessorTest {
     // then
     HttpResponse<String> response = service.getDocument(siteId, documentId);
     assertEquals("404", String.valueOf(response.statusCode()));
-    assertEquals("{\"message\": \"Could not find a document with id: " + documentId + "\"}",
-        response.body());
+    assertEquals(Map.of("message", "Could not find a document with id: " + documentId),
+        GSON.fromJson(response.body(), Map.class));
     assertEquals(0, syncService.getSyncs(siteId, documentId, null, MAX).getResults().size());
   }
 

@@ -14,7 +14,7 @@ services:
       CONSOLE_VERSION: 4.1.2
   
   typesense:
-    image: typesense/typesense:30.0
+    image: typesense/typesense:30.2
     ports:
       - "8108:8108"
     volumes:

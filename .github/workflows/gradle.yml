@@ -58,9 +58,9 @@ jobs:
       LAMBDA_ARCHITECTURE: ${{ inputs.architecture || 'arm64' }}
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
       - name: Build Project
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6.3.0
         with:
           java-version: '25'
           distribution: 'temurin'
@@ -79,24 +79,30 @@ jobs:
             arm64/ARM64) tool_arch=arm64 ;;
             *) echo "Runner does not match $LAMBDA_ARCHITECTURE" >&2; exit 1 ;;
           esac
+          case "$tool_arch" in
+            amd64) ytt_sha256=b6dd3ed8774c98e17f0e6d5d50486ab796b455d4068cc2dde761e78694303300; gomplate_sha256=2a618bfb02a54dd3c76d92ae4375ccc1f33eeb0545d6565ea7c3388359cb93f8 ;;
+            arm64) ytt_sha256=291f93782a09e18157ba43e17476c2644477fae0e81277452a25ff545f47fbb1; gomplate_sha256=d00242bd08eda5badcea34491b392437237722e7d7e00f8ed05686124a43f61b ;;
+          esac
           mkdir -p "$HOME/.local/bin"
           curl --fail --silent --show-error --location --retry 3 \
             -o "$HOME/.local/bin/ytt" \
-            "https://github.com/vmware-tanzu/carvel-ytt/releases/download/v0.41.1/ytt-linux-$tool_arch"
+            "https://github.com/carvel-dev/ytt/releases/download/v0.56.0/ytt-linux-$tool_arch"
           curl --fail --silent --show-error --location --retry 3 \
             -o "$HOME/.local/bin/gomplate" \
-            "https://github.com/hairyhenderson/gomplate/releases/download/v4.3.3/gomplate_linux-$tool_arch"
+            "https://github.com/hairyhenderson/gomplate/releases/download/v5.3.1/gomplate_linux-$tool_arch"
+          echo "${ytt_sha256}  $HOME/.local/bin/ytt" | sha256sum --check -
+          echo "${gomplate_sha256}  $HOME/.local/bin/gomplate" | sha256sum --check -
           chmod +x "$HOME/.local/bin/ytt" "$HOME/.local/bin/gomplate"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/ytt" --version
           "$HOME/.local/bin/gomplate" --version
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@v6.4.1
         with:
           cache-read-only: ${{ !((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref_name == 'master' || github.ref_name == 'main' || startsWith(github.ref_name, 'v'))) }}
       - name: Cache Cognito ZIP
-        uses: actions/cache@v5
+        uses: actions/cache@v6.1.0
         with:
           path: build/aws-cognito-v${{ env.AWS_COGNITO_VERSION }}.zip
           key: cognito-${{ runner.os }}-${{ runner.arch }}-v${{ env.AWS_COGNITO_VERSION }}
@@ -125,7 +131,7 @@ jobs:
           printf 'aws_cloud=%s\n' "${aws_packages[0]}" >> "$GITHUB_OUTPUT"
           printf 'netty=%s\n' "${netty_packages[0]}" >> "$GITHUB_OUTPUT"
       - name: Upload distribution packages
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: formkiq-packages-${{ env.LAMBDA_ARCHITECTURE }}
           path: |
@@ -133,14 +139,14 @@ jobs:
             ${{ steps.packages.outputs.netty }}
           retention-days: 14
       - name: Upload test reports
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: test-reports-${{ env.LAMBDA_ARCHITECTURE }}
           path: "**/build/reports/*"
           retention-days: 5
       - name: Set AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
           role-session-name: formkiq-core-gradle
