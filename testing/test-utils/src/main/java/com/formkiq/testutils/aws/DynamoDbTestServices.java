@@ -43,8 +43,8 @@ public final class DynamoDbTestServices {
 
   /** Aws Region. */
   private static final Region AWS_REGION = Region.US_EAST_1;
-  /** Dynamodb Image Name. */
-  private static final String DYNAMODB_IMAGE_NAME = "amazon/dynamodb-local:2.5.4";
+  /** DynamoDB image. The 3.3.x images fail legacy attribute update persistence tests. */
+  private static final String DYNAMODB_IMAGE_NAME = "amazon/dynamodb-local:2.6.1";
   /** {@link DynamoDbConnectionBuilder}. */
   private static DynamoDbConnectionBuilder dbConnection;
   /** {@link DynamoDbHelper}. */
