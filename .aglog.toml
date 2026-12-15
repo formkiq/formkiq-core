@@ -1,0 +1,10 @@
+# Local opt-in is required. Templates are expanded to exact argument arrays.
+name = "core"
+companions = ["formkiq-client-sdk-java"]
+dashboard = true
+
+[checks]
+focused = ["./gradlew", ":{module}:test", "--tests", "{method}"]
+classes = ["./gradlew", ":{module}:test", "--tests", "{class}"]
+quality = ["./gradlew", ":{module}:spotlessCheck", ":{module}:checkstyleMain", ":{module}:checkstyleTest", ":{module}:spotbugsMain"]
+suites = ["./gradlew", ":{module}:test"]

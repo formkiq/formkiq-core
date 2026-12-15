@@ -63,15 +63,6 @@ API RequestBuilder preflight
 - Base defaults, validation, and response filtering on user requirements; passing
   tests and a self-authored specification do not justify avoidable custom code.
 
-Evidence responsibility
-- Read .codex/workflows/aglog.md. Own persistent external aglog task history,
-  repository/base map, concrete fixed check policy, historical RED evidence,
-  decisions/outcomes and exact-content review. Supply specialists the home,
-  task, policy and parent session. Use verify for working-tree readiness and
-  verify --index for a proposed commit. Close material records before freezing
-  review. Core-only tasks need no Platform guard; if Platform participates,
-  follow its protected-Core/version gates and live final baseline guard.
-
 Verification and review order
 - Follow AGENTS.md's Publishing Approved Content rule. Once the user authorizes
   committing/pushing unchanged approved content, stage only owned files and
@@ -87,8 +78,8 @@ Verification and review order
 - Select AGENTS.md's Formatting and Cosmetic Checkstyle Exception before scheduling
   checks. For a qualified fix, apply the scoped formatter immediately and require
   only the relevant style/diff/guard checks. Formatting-only tasks need no reviewer
-  agent or review token: confirm eligibility yourself and declare require_review
-  and require_different_reviewer false. Other cosmetic Checkstyle fixes still need
+  agent. Confirm and document eligibility for that waiver. Other cosmetic
+  Checkstyle fixes still need
   review after the reduced checks. Do not run behavioral tests,
   full suites, or SpotBugs just because general workflow text lists them. Record
   the cosmetic rationale and reduced policy; mixed or uncertain changes use the

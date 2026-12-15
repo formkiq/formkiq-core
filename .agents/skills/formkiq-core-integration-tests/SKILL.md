@@ -11,7 +11,7 @@ Run only the requested tests, sequentially, using Java 25. Defaults: profile `de
 
 Invoking this skill with `run` authorizes its requested Gradle test commands. Execute them without an additional confirmation question. Prefer direct Gradle commands so existing command permissions apply; avoid unnecessary shell wrappers, environment prefixes, logging pipes, or redirections. Capture output through the command tool. Use existing permissions without unnecessary escalation. Host-enforced sandbox approvals still apply: follow the required approval mechanism if blocked, and never bypass it or add a separate conversational confirmation.
 
-This is test execution and reporting only. Do not perform preflight validation, formatting, static analysis, independent review, aglog/evidence workflows, or implementation checks. Do not run build/native packaging, deploy resources, or make source changes. Necessary test compilation and normal fixture setup/teardown remain part of the test task. Continue other selected suites after ordinary assertion failures; report setup failures without repairing the environment.
+This is test execution and reporting only. Do not perform preflight validation, formatting, static analysis, independent review, implementation evidence workflows, or implementation checks. Do not run build/native packaging, deploy resources, or make source changes. Necessary test compilation and normal fixture setup/teardown remain part of the test task. Continue other selected suites after ordinary assertion failures; report setup failures without repairing the environment.
 
 ## Run
 
