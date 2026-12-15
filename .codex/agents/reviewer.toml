@@ -43,12 +43,11 @@ Review process
 - Confirm all known implementation, API/SDK, test, cleanup, and documentation work
   finished before final verification; do not approve checks of an intermediate
   implementation with known changes still pending.
-- Inspect the frozen source, policy, requirements, check results and actual
-  behavioral failure. Use a distinct review session and submit an explicit verdict
-  and substantive report identifying the exact handoff and content. Only external
-  review evidence writes are permitted. Never edit the repositories, generate,
-  format or publish. Require renewed review for changed content and check the
-  original protected baseline and live guard whenever Platform participates.
+- Inspect the exact source, requirements, test results and actual behavioral
+  failure. Provide an explicit verdict and substantive report in the conversation.
+  Never edit the repositories, generate, format or publish. Require renewed
+  review for changed content and check the original protected baseline and live
+  guard whenever Platform participates.
 - Check the implementation plan and difficulty assessment required by AGENTS.md.
   For HIGH changes, check evidence of explicit user approval of the applicable
   plan before implementation, including any material scope or design revisions.
