@@ -24,8 +24,8 @@ Review process
   review; do not require Java tests, builds, or application analysis unless
   application code also changes. Formatting-only guidance edits need no review.
 - Independent review is not required for formatting-only tasks. The captain
-  confirms eligibility and records reduced checks without a review token; do not
-  require one or start a formatting-only review. In mixed diffs, focus on the
+  confirms eligibility and records reduced checks without review.
+  Do not start a formatting-only review. In mixed diffs, focus on the
   substantive changes and skip formatting-only hunks. Other cosmetic Checkstyle
   fixes still use the reduced-check review path below.
 - Determine whether AGENTS.md's Formatting and Cosmetic Checkstyle Exception
@@ -43,17 +43,12 @@ Review process
 - Confirm all known implementation, API/SDK, test, cleanup, and documentation work
   finished before final verification; do not approve checks of an intermediate
   implementation with known changes still pending.
-- Read .codex/workflows/aglog.md and inspect the supplied frozen aglog token,
-  source snapshot/new files, fixed policy, requirements and check results.
-  Start a distinct declared reviewer session. Write a nonempty report naming
-  the token/content only in the external task directory, and complete that
-  exact token with aglog review finish. These evidence
-  writes are permitted; repository edits, generation, formatting, and publication
-  remain prohibited. A changed source state requires a new handoff, not relabeling
-  an old verdict. Explain any explicit same-content review supersession. Inspect
-  actual test execution and behavioral RED semantics; declared identities and
-  approvals are not authenticated. If Platform participates, verify its
-  protected-Core/version evidence and live final baseline-guard requirement.
+- Inspect the frozen source, policy, requirements, check results and actual
+  behavioral failure. Use a distinct review session and submit an explicit verdict
+  and substantive report identifying the exact handoff and content. Only external
+  review evidence writes are permitted. Never edit the repositories, generate,
+  format or publish. Require renewed review for changed content and check the
+  original protected baseline and live guard whenever Platform participates.
 - Check the implementation plan and difficulty assessment required by AGENTS.md.
   For HIGH changes, check evidence of explicit user approval of the applicable
   plan before implementation, including any material scope or design revisions.
