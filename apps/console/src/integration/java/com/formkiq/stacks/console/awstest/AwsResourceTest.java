@@ -293,13 +293,29 @@ public class AwsResourceTest {
   }
 
   /**
-   * Test SSM Parameter Store.
+   * Check that SSM identifies the actual release served by CloudFront.
+   *
+   * @throws IOException network failure
+   * @throws InterruptedException interrupted request
    */
   @Test
-  public void testSsmParameters() {
-    assertEquals("v4.4.0",
-        ssmService.getParameterValue("/formkiq/" + appenvironment + "/console/version"));
-    assertTrue(ssmService.getParameterValue("/formkiq/" + appenvironment + "/s3/Console")
-        .contains(appenvironment + "-web-ui-"));
+  public void testSsmParameters() throws IOException, InterruptedException {
+    // given
+    String prefix = "/formkiq/" + appenvironment;
+    URI config = URI.create(consoleUrl()).resolve("/assets/config.json");
+
+    // when
+    String version = ssmService.getParameterValue(prefix + "/console/version");
+    String bucket = ssmService.getParameterValue(prefix + "/s3/Console");
+    try (HttpClient client = HttpClient.newHttpClient()) {
+      HttpResponse<String> response = get(client, config);
+
+      // then
+      assertEquals(200, response.statusCode());
+      assertTrue(version.matches("v[0-9]+\\.[0-9]+\\.[0-9]+"));
+      assertEquals(version,
+          new GsonBuilder().create().fromJson(response.body(), Map.class).get("consoleVersion"));
+      assertTrue(bucket.contains(appenvironment + "-web-ui-"));
+    }
   }
 }

@@ -1,8 +1,16 @@
 plugins {
   alias(libs.plugins.formkiq.ytt)
+  alias(libs.plugins.undercouch.download)
 }
 
 description = "FormKiQ CloudFormation Packaging"
+
+tasks.register('downloadConsoleConfig', Download) {
+  src("https://artifacts.formkiq.com/formkiq-core/${project.version}/console/console-config.json")
+  dest(layout.buildDirectory.file('ytt/console-config.json'))
+  overwrite(true)
+  tempAndMove(true)
+}
 
 def cloudFormationResources = rootProject.file("src/main/resources/cloudformation")
 def openApiTemplate = rootProject.file("src/main/resources/cloudformation/api/openapi.gotmpl")
@@ -183,6 +191,7 @@ tasks.register("cloudFormationApiTemplate") {
 }
 
 def yttDeps = [
+  "yttRender_template" : "downloadConsoleConfig",
   "yttRender_cloudFormationOpenApiIamCf" : "gomplateOpenApiIamCf",
   "yttRender_cloudFormationOpenApiKeyCf" : "gomplateOpenApiKeyCf",
   "yttRender_cloudFormationOpenApiJwtCf" : "gomplateOpenApiJwtCf",

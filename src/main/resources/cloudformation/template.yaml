@@ -172,6 +172,12 @@ Parameters:
     AllowedValues: ["LITE", "ESSENTIALS", "PLUS"]
     Default: "LITE"
 
+Mappings:
+  Fn::Transform:
+    Name: AWS::Include
+    Parameters:
+      Location: console-config.json
+
 Conditions:
 
   IsGovCloud:
@@ -270,6 +276,8 @@ Resources:
     Properties:
       Location: console/template.yaml
       Parameters:
+        ConsoleVersion:
+          Fn::FindInMap: [ConsoleConfig, Current, Version]
         AppEnvironment: 
           Ref: AppEnvironment
         FormKiQType:
