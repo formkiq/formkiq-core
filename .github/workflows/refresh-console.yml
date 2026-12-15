@@ -1,0 +1,77 @@
+name: Refresh Console Version
+run-name: Refresh console for Core ${{ inputs.version }} in ${{ inputs.aws-region }}
+
+'on':
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Existing FormKiQ Core release (for example, 1.19.3)'
+        type: string
+        required: true
+      aws-region:
+        description: 'One distribution region or all regions'
+        type: choice
+        required: true
+        default: us-east-2
+        options:
+          - us-east-1
+          - us-east-2
+          - ca-central-1
+          - ca-west-1
+          - eu-central-1
+          - ap-south-1
+          - us-west-2
+          - sa-east-1
+          - ap-southeast-2
+          - ap-northeast-2
+          - eu-west-1
+          - eu-west-3
+          - ap-southeast-1
+          - eu-west-2
+          - eu-north-1
+          - eu-south-1
+          - af-south-1
+          - ap-northeast-1
+          - us-west-1
+          - mx-central-1
+          - eu-central-2
+          - eu-south-2
+          - ap-east-1
+          - ap-east-2
+          - ap-northeast-3
+          - ap-south-2
+          - ap-southeast-3
+          - ap-southeast-4
+          - ap-southeast-5
+          - ap-southeast-6
+          - ap-southeast-7
+          - il-central-1
+          - all
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: refresh-console-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          role-session-name: formkiq-core-console-refresh
+          aws-region: us-east-1
+          retry-max-attempts: 3
+      - name: Refresh the console include in existing distributions
+        env:
+          CORE_VERSION: ${{ inputs.version }}
+          TARGET_REGION: ${{ inputs.aws-region }}
+        run: bash .github/scripts/refresh-console.sh
