@@ -86,6 +86,16 @@ public interface ConfigService {
   SiteConfiguration get(String siteId);
 
   /**
+   * Read the latest saved configuration, bypassing any local cache.
+   *
+   * @param siteId site identifier
+   * @return current configuration
+   */
+  default SiteConfiguration getFresh(final String siteId) {
+    return get(siteId);
+  }
+
+  /**
    * Get Increment Value.
    * 
    * @param siteId {@link String}

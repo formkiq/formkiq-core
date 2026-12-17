@@ -220,4 +220,24 @@ public class ConfigServiceDynamoDbTest {
       assertNull(this.service.get(siteId).maxWebhooks());
     }
   }
+
+  @Test
+  void testFreshConfigurationAfterAnotherInstanceSaves() throws Exception {
+    // given
+    String siteId = ID.uuid();
+    ConfigService writer =
+        new ConfigServiceDynamoDb(DynamoDbTestServices.getDynamoDbConnection(), "Documents", 0);
+    writer.save(siteId,
+        SiteConfiguration.builder().notificationEmail("old@example.com").build(siteId));
+    SiteConfiguration original = service.get(siteId);
+    writer.save(siteId,
+        SiteConfiguration.builder().notificationEmail("new@example.com").build(siteId));
+
+    // when
+    SiteConfiguration current = service.getFresh(siteId);
+
+    // then
+    assertEquals("old@example.com", original.notification().email());
+    assertEquals("new@example.com", current.notification().email());
+  }
 }

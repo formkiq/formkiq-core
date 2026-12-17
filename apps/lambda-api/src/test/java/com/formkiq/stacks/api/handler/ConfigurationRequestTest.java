@@ -68,6 +68,9 @@ import com.formkiq.testutils.api.systemmanagement.GetSystemConfigurationRequestB
 import com.formkiq.testutils.api.systemmanagement.UpdateConfigurationRequestBuilder;
 import com.formkiq.urls.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
+import org.mockserver.integration.ClientAndServer;
+import org.mockserver.model.HttpRequest;
+import org.mockserver.model.HttpResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -733,14 +736,26 @@ public class ConfigurationRequestTest extends AbstractApiClientRequestTest {
     setBearerToken("Admins");
     saveSesNotificationConfiguration();
 
-    // when
-    AddNotificationTestResponse response = new AddNotificationTestRequestBuilder()
-        .withAddNotificationTestRequest(
-            new AddNotificationTestRequest().to("recipient@example.com"))
-        .submitOk(this.client, DEFAULT_SITE_ID).response();
+    try (ClientAndServer lambda = ClientAndServer.startClientAndServer(0)) {
+      String path = "/2015-03-31/functions/actions/invocations";
+      HttpRequest invoke = HttpRequest.request().withMethod("POST").withPath(path)
+          .withHeader("X-Amz-Invocation-Type", "RequestResponse");
+      lambda.when(invoke).respond(HttpResponse.response().withBody("{\"code\":\"SES_ACCEPTED\"}"));
+      server.getEnvironmentMap().put("DOCUMENT_ACTIONS_PROCESSOR_URL",
+          "http://localhost:" + lambda.getLocalPort() + path);
 
-    // then
-    assertEquals("Test notification queued", response.getMessage());
+      // when
+      AddNotificationTestResponse response = new AddNotificationTestRequestBuilder()
+          .withAddNotificationTestRequest(
+              new AddNotificationTestRequest().to("recipient@example.com"))
+          .submitOk(this.client, DEFAULT_SITE_ID).response();
+
+      // then
+      assertEquals("Email accepted by Amazon SES.", response.getMessage());
+      assertEquals(1, lambda.retrieveRecordedRequests(invoke).length);
+    } finally {
+      server.getEnvironmentMap().remove("DOCUMENT_ACTIONS_PROCESSOR_URL");
+    }
   }
 
   /** POST a test notification as a non-admin user. */
@@ -806,6 +821,35 @@ public class ConfigurationRequestTest extends AbstractApiClientRequestTest {
       assertEquals(ApiResponseStatus.SC_BAD_REQUEST.getStatusCode(), e.getCode());
       assertEquals("{\"errors\":[{\"key\":\"notification\","
           + "\"error\":\"Site notification configuration is not set\"}]}", e.getResponseBody());
+    }
+  }
+
+  @Test
+  void testHandlePostNotificationTestRejected() {
+    // given
+    setBearerToken("Admins");
+    saveSesNotificationConfiguration();
+    try (ClientAndServer lambda = ClientAndServer.startClientAndServer(0)) {
+      lambda.when(HttpRequest.request().withMethod("POST")).respond(HttpResponse.response()
+          .withBody("{\"code\":\"SES_MESSAGE_REJECTED\",\"details\":\"private AWS response\"}"));
+      server.getEnvironmentMap().put("DOCUMENT_ACTIONS_PROCESSOR_URL",
+          "http://localhost:" + lambda.getLocalPort() + "/invocations");
+      var builder = new AddNotificationTestRequestBuilder().withAddNotificationTestRequest(
+          new AddNotificationTestRequest().to("recipient@example.com"));
+
+      // when
+      org.junit.jupiter.api.function.Executable send =
+          () -> builder.submitOk(this.client, DEFAULT_SITE_ID);
+
+      // then
+      ApiException e = org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, send);
+      assertEquals(422, e.getCode());
+      assertEquals(Map.of("status", "FAILED", "errorCode", "SES_MESSAGE_REJECTED", "message",
+          "Amazon SES rejected the message. Check sender and recipient "
+              + "verification in this region."),
+          fromJson(e.getResponseBody(), Map.class));
+    } finally {
+      server.getEnvironmentMap().remove("DOCUMENT_ACTIONS_PROCESSOR_URL");
     }
   }
 

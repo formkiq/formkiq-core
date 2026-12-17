@@ -42,6 +42,9 @@
 
 			<allow pkg="com.google.gson" />
 			<allow pkg="jakarta.mail" />
+            <allow class="javax.net.ssl.SSLException" />
+            <allow class="software.amazon.awssdk.services.secretsmanager.model.SecretsManagerException" />
+            <allow class="software.amazon.awssdk.services.secretsmanager.model.ResourceNotFoundException" />
 
 			<allow pkg="edu.umd.cs.findbugs.annotations" />
 

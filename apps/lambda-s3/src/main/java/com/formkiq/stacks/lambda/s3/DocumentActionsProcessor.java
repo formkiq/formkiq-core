@@ -69,6 +69,8 @@ import com.formkiq.module.events.EventService;
 import com.formkiq.module.events.EventServiceSnsExtension;
 import com.formkiq.module.events.document.DocumentEvent;
 import com.formkiq.module.events.notification.NotificationTestEvent;
+import com.formkiq.module.events.notification.NotificationTestResult;
+import com.formkiq.module.events.notification.NotificationTestResult.Code;
 import com.formkiq.module.http.HttpResponseStatus;
 import com.formkiq.module.http.HttpService;
 import com.formkiq.module.httpsigv4.HttpServiceSigv4;
@@ -149,7 +151,8 @@ import static com.formkiq.stacks.lambda.s3.DetailTypeResolver.DEFAULT_DETAIL;
 
 /** {@link RequestHandler} for handling Document Actions. */
 @Reflectable
-public class DocumentActionsProcessor implements RequestHandler<AwsEvent, Void>, DbKeys {
+public class DocumentActionsProcessor
+    implements RequestHandler<AwsEvent, NotificationTestResult>, DbKeys {
 
   /** Max Retry Count. */
   private static final int MAX_RETRY_COUNT = 5;
@@ -327,7 +330,16 @@ public class DocumentActionsProcessor implements RequestHandler<AwsEvent, Void>,
   }
 
   @Override
-  public Void handleRequest(final AwsEvent event, final Context context) {
+  public NotificationTestResult handleRequest(final AwsEvent event, final Context context) {
+    NotificationTestEvent test = event.notificationTest();
+    if (test != null) {
+      if (event.records() != null || !TEST_NOTIFICATION.equals(test.type())
+          || isEmpty(test.siteId()) || isEmpty(test.to())) {
+        return new NotificationTestResult(Code.CONFIGURATION_INVALID);
+      }
+      return new NotificationAction(test.siteId(), serviceCache).sendTestNotification(test.siteId(),
+          test.to());
+    }
 
     Logger logger = serviceCache.getLogger();
 
@@ -602,8 +614,12 @@ public class DocumentActionsProcessor implements RequestHandler<AwsEvent, Void>,
   private void processNotificationTest(final Logger logger, final NotificationTestEvent event)
       throws IOException {
     logger.info("Processing notification test for site " + event.siteId());
-    new NotificationAction(event.siteId(), serviceCache).sendTestNotification(event.siteId(),
-        event.to());
+    // Drain test requests already queued by older API deployments during an upgrade.
+    NotificationTestResult result = new NotificationAction(event.siteId(), serviceCache)
+        .sendTestNotification(event.siteId(), event.to());
+    if (result.code() != Code.SMTP_ACCEPTED && result.code() != Code.SES_ACCEPTED) {
+      throw new IOException(result.code().message());
+    }
   }
 
   private void processPendingAction(final Logger logger, final String siteId,
