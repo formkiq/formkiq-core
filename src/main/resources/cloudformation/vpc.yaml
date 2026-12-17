@@ -66,7 +66,13 @@ Parameters:
     Default: 10.1.30.0/24
 
   EnableVpcEndpoints:
-    Description: Enable VPC Endpoints (S3, Dynamodb, SNS, SMS, Execute-Api) set to 'true' if using Opensearch
+    Description: Enable VPC endpoints for S3, DynamoDB, SNS and API Gateway (set to 'true' for OpenSearch)
+    Default: "false"
+    Type: String
+    AllowedValues: ["false", "true"]
+
+  EnableSsmInterfaceEndpoint:
+    Description: Enable an SSM interface endpoint for private access to Parameter Store without a NAT gateway (hourly and data processing charges apply)
     Default: "false"
     Type: String
     AllowedValues: ["false", "true"]
@@ -151,6 +157,9 @@ Conditions:
     Fn::Equals:
     - Ref: EnableVpcEndpoints
     - 'true'
+
+  IsEnableSsmInterfaceEndpoint:
+    Fn::Equals: [ !Ref EnableSsmInterfaceEndpoint, "true" ]
 
   IsEnableVpcLinks:
     Fn::Equals:
@@ -825,15 +834,49 @@ Resources:
       VpcId:
         Ref: Vpc
 
+  SsmInterfaceEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: IsEnableSsmInterfaceEndpoint
+    Properties:
+      GroupDescription: HTTPS access to the SSM interface endpoint from private subnets
+      VpcId:
+        Ref: Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          Description: Allow HTTPS from private subnet 1 to the SSM interface endpoint
+          CidrIp:
+            Ref: PrivateSubnet1Cidr
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          Description: Allow HTTPS from private subnet 2 to the SSM interface endpoint
+          CidrIp:
+            Ref: PrivateSubnet2Cidr
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          Description: Allow HTTPS from private subnet 3 to the SSM interface endpoint
+          CidrIp:
+            Ref: PrivateSubnet3Cidr
+
   SsmInterfaceEndpoint:
     Type: 'AWS::EC2::VPCEndpoint'
-    Condition: IsEnableVpcEndpoints
+    Condition: IsEnableSsmInterfaceEndpoint
     Properties:
       VpcEndpointType: Interface
+      PrivateDnsEnabled: true
       ServiceName:
         Fn::Sub: 'com.amazonaws.${AWS::Region}.ssm'
       VpcId:
         Ref: Vpc
+      SubnetIds:
+        - Ref: PrivateSubnet1
+        - Ref: PrivateSubnet2
+        - Ref: PrivateSubnet3
+      SecurityGroupIds:
+        - Ref: SsmInterfaceEndpointSecurityGroup
 
   ExecuteApiInterfaceEndpoint:
     Type: 'AWS::EC2::VPCEndpoint'
