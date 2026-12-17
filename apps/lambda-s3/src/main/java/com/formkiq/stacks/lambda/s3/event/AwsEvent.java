@@ -23,11 +23,12 @@
  */
 package com.formkiq.stacks.lambda.s3.event;
 
-// AwsEvent.java
 import com.formkiq.graalvm.annotations.Reflectable;
+import com.formkiq.module.events.notification.NotificationTestEvent;
 import com.google.gson.annotations.SerializedName;
 import java.util.List;
 
 @Reflectable
-public record AwsEvent(@SerializedName("Records") List<AwsEventRecord> records) {
+public record AwsEvent(@SerializedName("Records") List<AwsEventRecord> records,
+    NotificationTestEvent notificationTest) {
 }

@@ -23,7 +23,6 @@
  */
 package com.formkiq.stacks.api.handler.sites;
 
-import static com.formkiq.aws.services.lambda.ApiResponseStatus.SC_ACCEPTED;
 import static com.formkiq.strings.Strings.isEmpty;
 import static com.formkiq.strings.Strings.trim;
 
@@ -35,15 +34,27 @@ import com.formkiq.aws.services.lambda.ApiGatewayRequestHandler;
 import com.formkiq.aws.services.lambda.ApiRequestHandlerResponse;
 import com.formkiq.aws.services.lambda.JsonToObject;
 import com.formkiq.aws.services.lambda.exceptions.UnauthorizedException;
-import com.formkiq.module.events.EventService;
 import com.formkiq.module.events.notification.NotificationTestEvent;
+import com.formkiq.module.events.notification.NotificationTestResult.Code;
+import com.formkiq.module.events.notification.NotificationTestResult;
+import com.formkiq.module.http.HttpHeaders;
+import com.formkiq.module.httpsigv4.HttpServiceSigv4;
 import com.formkiq.module.lambdaservices.AwsServiceCache;
 import com.formkiq.stacks.dynamodb.config.ConfigService;
 import com.formkiq.stacks.dynamodb.config.SiteConfiguration;
 import com.formkiq.stacks.dynamodb.config.SiteConfigurationNotification;
+import com.formkiq.urls.HttpStatus;
 import com.formkiq.validation.ValidationBuilder;
 import com.formkiq.validation.ValidationException;
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import java.io.IOException;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
+import software.amazon.awssdk.auth.credentials.AwsCredentials;
 
 /** Handler for {@code POST /sites/{siteId}/configuration/notification/test}. */
 public class ConfigurationNotificationTestRequestHandler
@@ -79,6 +90,44 @@ public class ConfigurationNotificationTestRequestHandler
     return "/sites/{siteId}/configuration/notification/test";
   }
 
+  private NotificationTestResult invoke(final AwsServiceCache services,
+      final NotificationTestEvent test) {
+    String url = services.environment("DOCUMENT_ACTIONS_PROCESSOR_URL");
+    String mode = services.environment("OPERATIONAL_MODE");
+    if (isEmpty(url) || (mode != null && !"ACTIVE".equalsIgnoreCase(mode))) {
+      return new NotificationTestResult(Code.INVOCATION_FAILED);
+    }
+
+    Gson gson = services.getExtension(Gson.class);
+    HttpHeaders headers = new HttpHeaders().add("X-Amz-Invocation-Type", "RequestResponse")
+        .add("Content-Type", "application/json");
+    HttpServiceSigv4 http = new HttpServiceSigv4(services.region(),
+        services.getExtension(AwsCredentials.class), "lambda");
+    try {
+      var reply = http.post(url, Optional.of(headers), Optional.empty(),
+          gson.toJson(Map.of("notificationTest", test)));
+      return parseReply(reply, gson);
+    } catch (IOException | JsonParseException e) {
+      return new NotificationTestResult(
+          e instanceof HttpTimeoutException ? Code.SEND_TIMEOUT : Code.WORKER_ERROR);
+    }
+  }
+
+  private NotificationTestResult parseReply(final HttpResponse<String> reply, final Gson gson) {
+    if (reply.statusCode() == HttpStatus.GATEWAY_TIMEOUT) {
+      return new NotificationTestResult(Code.SEND_TIMEOUT);
+    }
+    if (reply.statusCode() != HttpStatus.OK) {
+      return new NotificationTestResult(Code.INVOCATION_FAILED);
+    }
+    if (reply.headers().firstValue("X-Amz-Function-Error").isPresent()) {
+      return new NotificationTestResult(Code.WORKER_ERROR);
+    }
+    NotificationTestResult result = gson.fromJson(reply.body(), NotificationTestResult.class);
+    return result != null && result.code() != null ? result
+        : new NotificationTestResult(Code.WORKER_ERROR);
+  }
+
   @Override
   public ApiRequestHandlerResponse post(final ApiGatewayRequestEvent event,
       final ApiAuthorization authorization, final AwsServiceCache awsservice) throws Exception {
@@ -87,16 +136,35 @@ public class ConfigurationNotificationTestRequestHandler
         JsonToObject.fromJson(awsservice, event, AddNotificationTestRequest.class);
 
     ConfigService configService = awsservice.getExtension(ConfigService.class);
-    SiteConfiguration configuration = configService.get(siteId);
+    SiteConfiguration configuration = configService.getFresh(siteId);
     String provider = getProvider(configuration);
     validate(request, provider);
 
-    EventService eventService = awsservice.getExtension(EventService.class);
-    eventService.publish(awsservice.getLogger(),
-        new NotificationTestEvent(siteId, trim(request.to()), authorization.getUsername()));
+    var test = new NotificationTestEvent(siteId, trim(request.to()), authorization.getUsername());
+    return response(invoke(awsservice, test));
+  }
 
-    return ApiRequestHandlerResponse.builder().status(SC_ACCEPTED)
-        .body("message", "Test notification queued").build();
+  private ApiRequestHandlerResponse response(final NotificationTestResult result) {
+    Code code = result.code();
+    var response = ApiRequestHandlerResponse.builder().body("message", code.message());
+    if (code == Code.SES_ACCEPTED || code == Code.SMTP_ACCEPTED) {
+      // Published SDKs reject additional fields on AddNotificationTestResponse.
+      return response.ok().build();
+    }
+    int status = switch (code) {
+      case SEND_TIMEOUT -> HttpStatus.GATEWAY_TIMEOUT;
+      case INVOCATION_FAILED, WORKER_ERROR, SEND_UNKNOWN, SECRET_READ_FAILED, SES_SEND_FAILED ->
+        HttpStatus.BAD_GATEWAY;
+      default -> HttpStatus.UNPROCESSABLE_ENTITY;
+    };
+    boolean unknown =
+        code == Code.SEND_TIMEOUT || code == Code.SEND_UNKNOWN || code == Code.WORKER_ERROR;
+    response.status(status).body("status", unknown ? "UNKNOWN" : "FAILED").body("errorCode",
+        code.name());
+    if (result.smtpResponseCode() != null) {
+      response.body("smtpResponseCode", result.smtpResponseCode());
+    }
+    return response.build();
   }
 
   private void validate(final AddNotificationTestRequest request, final String provider)

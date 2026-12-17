@@ -94,12 +94,21 @@ public final class ConfigServiceDynamoDb implements ConfigService, DbKeys {
       }
     }
 
-    SiteConfiguration config = readConfiguration(siteId);
+    SiteConfiguration config = getFresh(siteId);
     if (this.cacheTtl > 0) {
       this.configCache.put(cacheKey, new CachedSiteConfiguration(config, now + this.cacheTtl));
     }
 
     return config;
+  }
+
+  @Override
+  public SiteConfiguration getFresh(final String siteId) {
+    DynamoDbKey key = SiteConfiguration.builder().buildKey(siteId);
+    Map<String, AttributeValue> attributes = this.db.get(key);
+    return !attributes.isEmpty() ? SiteConfiguration.fromAttributeMap(attributes)
+        : new SiteConfiguration(null, null, null, null, null, null, null, null, null, null, null,
+            null, null, null, null);
   }
 
   @Override
@@ -137,14 +146,6 @@ public final class ConfigServiceDynamoDb implements ConfigService, DbKeys {
   public long increment(final String siteId, final String key) {
     Map<String, AttributeValue> keys = getIncrementKey(siteId, key);
     return this.db.getNextNumber(keys);
-  }
-
-  private SiteConfiguration readConfiguration(final String siteId) {
-    DynamoDbKey key = SiteConfiguration.builder().buildKey(siteId);
-    Map<String, AttributeValue> attributes = this.db.get(key);
-    return !attributes.isEmpty() ? SiteConfiguration.fromAttributeMap(attributes)
-        : new SiteConfiguration(null, null, null, null, null, null, null, null, null, null, null,
-            null, null, null, null);
   }
 
   @Override

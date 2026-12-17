@@ -48,6 +48,9 @@ import com.formkiq.aws.s3.S3AwsServiceRegistry;
 import com.formkiq.aws.s3.S3Service;
 import com.formkiq.aws.s3.S3ServiceExtension;
 import com.formkiq.aws.ses.SesAwsServiceRegistry;
+import com.formkiq.aws.ses.SesConnectionBuilder;
+import com.formkiq.module.events.notification.NotificationTestEvent;
+import com.formkiq.module.events.notification.NotificationTestResult.Code;
 import com.formkiq.aws.sns.SnsAwsServiceRegistry;
 import com.formkiq.aws.sns.SnsService;
 import com.formkiq.aws.sns.SnsServiceImpl;
@@ -849,6 +852,67 @@ public class DocumentActionsProcessorTest implements DbKeys {
           assertEquals(siteId, lastRequest.getFirstQueryStringParameter("siteId"));
         }
       }
+    }
+  }
+
+  @Test
+  void testDirectNotificationSesUnavailable() {
+    // given
+    String siteId = ID.uuid();
+    configService.save(siteId,
+        SiteConfiguration.builder().notificationEmail("from@example.com").build(siteId));
+    AwsEvent event =
+        new AwsEvent(null, new NotificationTestEvent(siteId, "recipient@example.com", "admin"));
+    try (ClientAndServer ses = startClientAndServer(0)) {
+      serviceCache.getExtension(SesConnectionBuilder.class)
+          .setEndpointOverride(java.net.URI.create("http://localhost:" + ses.getPort()));
+      HttpRequest send = request().withMethod("POST");
+      ses.when(send)
+          .respond(org.mockserver.model.HttpResponse.response().withStatusCode(503).withBody(
+              "<ErrorResponse><Error><Code>ServiceUnavailable</Code></Error></ErrorResponse>"));
+
+      // when
+      var result = processor.handleRequest(event, null);
+
+      // then
+      assertEquals(Code.SES_SEND_FAILED, result.code());
+      assertNull(result.smtpResponseCode());
+      assertTrue(ses.retrieveRecordedRequests(send).length > 0);
+    }
+  }
+
+  @Test
+  void testDirectNotificationUsesLatestSettings() {
+    // given
+    String siteId = ID.uuid();
+    configService.save(siteId,
+        SiteConfiguration.builder().notificationEmail("old@example.com").build(siteId));
+    serviceCache.getExtension(ConfigService.class).get(siteId);
+    configService.save(siteId,
+        SiteConfiguration.builder().notificationEmail("new@example.com").build(siteId));
+    AwsEvent event =
+        new AwsEvent(null, new NotificationTestEvent(siteId, "recipient@example.com", "admin"));
+    try (ClientAndServer ses = startClientAndServer(0)) {
+      serviceCache.getExtension(SesConnectionBuilder.class)
+          .setEndpointOverride(java.net.URI.create("http://localhost:" + ses.getPort()));
+      HttpRequest send = request().withMethod("POST");
+      ses.when(send).respond(org.mockserver.model.HttpResponse.response().withBody("""
+          <SendEmailResponse xmlns="http://ses.amazonaws.com/doc/2010-12-01/">
+            <SendEmailResult><MessageId>accepted</MessageId></SendEmailResult>
+          </SendEmailResponse>
+          """));
+
+      // when
+      var result = processor.handleRequest(event, null);
+
+      // then
+      assertEquals(Code.SES_ACCEPTED, result.code());
+      var calls = ses.retrieveRecordedRequests(send);
+      assertEquals(1, calls.length);
+      String payload = java.net.URLDecoder.decode(calls[0].getBodyAsString(),
+          java.nio.charset.StandardCharsets.UTF_8);
+      assertTrue(payload.contains("new@example.com"));
+      assertTrue(payload.contains("recipient@example.com"));
     }
   }
 
@@ -2424,12 +2488,13 @@ public class DocumentActionsProcessorTest implements DbKeys {
   @Test
   public void testInvalidRequest() {
     // given
-    AwsEvent map = new AwsEvent(null);
+    AwsEvent map = new AwsEvent(null, null);
 
     // when
-    processor.handleRequest(map, null);
+    var result = processor.handleRequest(map, null);
 
     // then
+    assertNull(result);
   }
 
   /**

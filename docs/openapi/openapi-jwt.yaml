@@ -7924,7 +7924,7 @@ paths:
   /sites/{siteId}/configuration/notification/test:
     post:
       operationId: AddNotificationTest
-      description: Queues a test email using the site's saved notification configuration
+      description: Submit one email using the site's latest saved SMTP or SES configuration. Requires site administrator access. A 200 response confirms provider acceptance, not inbox delivery. This replaces the previous 202 queue acknowledgement. If the outcome is UNKNOWN, check for the email before submitting another test.
       summary: Send a test notification
       x-formkiq-required-permission: WRITE_SYSTEM_MANAGEMENT
       tags:
@@ -7938,8 +7938,8 @@ paths:
             schema:
               $ref: '#/components/schemas/AddNotificationTestRequest'
       responses:
-        "202":
-          description: Test notification queued
+        "200":
+          description: Email accepted by the configured provider
           headers:
             Access-Control-Allow-Origin:
               $ref: '#/components/headers/AccessControlAllowOrigin'
@@ -7957,6 +7957,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorsResponse'
+        "401":
+          description: The caller is unauthorized for the site
+        "422":
+          description: The configured provider could not submit the message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTestErrorResponse'
+              example:
+                status: FAILED
+                errorCode: SMTP_AUTHENTICATION_FAILED
+                message: The SMTP server rejected the login. Verify the username and password in the configured secret.
+                smtpResponseCode: 535
+        "502":
+          description: Worker invocation or upstream service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTestErrorResponse'
+        "504":
+          description: The request timed out before provider acceptance could be confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationTestErrorResponse'
       security:
       - ApiAuthorization: []
       x-amazon-apigateway-integration:
@@ -17839,7 +17864,33 @@ components:
       properties:
         message:
           type: string
-          description: Queueing result
+          description: Provider acceptance message
+          example: Email accepted by Amazon SES.
+    NotificationTestErrorResponse:
+      type: object
+      required:
+      - status
+      - errorCode
+      - message
+      properties:
+        status:
+          type: string
+          enum:
+          - FAILED
+          - UNKNOWN
+          description: FAILED indicates a known failure. UNKNOWN means submission could not be confirmed.
+        errorCode:
+          type: string
+          description: Machine-readable failure code
+          example: SMTP_AUTHENTICATION_FAILED
+        message:
+          type: string
+          description: Diagnostic information suitable for a site administrator
+        smtpResponseCode:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: Numeric SMTP rejection code when available
     DocumentConfig:
       type: object
       properties:

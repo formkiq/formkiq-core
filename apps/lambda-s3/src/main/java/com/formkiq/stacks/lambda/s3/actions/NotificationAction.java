@@ -23,39 +23,42 @@
  */
 package com.formkiq.stacks.lambda.s3.actions;
 
-import static com.formkiq.strings.Strings.isEmpty;
-import static com.formkiq.strings.Strings.trim;
 import static com.formkiq.aws.dynamodb.actions.ActionParameters.PARAMETER_NOTIFICATION_HTML;
 import static com.formkiq.aws.dynamodb.actions.ActionParameters.PARAMETER_NOTIFICATION_SUBJECT;
 import static com.formkiq.aws.dynamodb.actions.ActionParameters.PARAMETER_NOTIFICATION_TEXT;
 import static com.formkiq.aws.dynamodb.actions.ActionParameters.PARAMETER_NOTIFICATION_TO_BCC;
 import static com.formkiq.aws.dynamodb.actions.ActionParameters.PARAMETER_NOTIFICATION_TO_CC;
 import static com.formkiq.aws.dynamodb.actions.ActionParameters.PARAMETER_NOTIFICATION_TYPE;
-import java.io.IOException;
-import java.util.List;
-import java.util.Map;
+import static com.formkiq.strings.Strings.isEmpty;
+import static com.formkiq.strings.Strings.trim;
 
-import com.formkiq.aws.dynamodb.documents.DocumentArtifact;
-import com.formkiq.aws.ses.SesService;
-import com.formkiq.aws.secretsmanager.SecretsManagerService;
 import com.formkiq.aws.dynamodb.actions.Action;
 import com.formkiq.aws.dynamodb.actions.ActionStatus;
 import com.formkiq.aws.dynamodb.actions.ActionType;
+import com.formkiq.aws.dynamodb.documents.DocumentArtifact;
+import com.formkiq.aws.secretsmanager.SecretsManagerService;
+import com.formkiq.aws.ses.SesService;
+import com.formkiq.module.events.notification.NotificationTestResult.Code;
+import com.formkiq.module.events.notification.NotificationTestResult;
 import com.formkiq.module.lambdaservices.AwsServiceCache;
 import com.formkiq.module.lambdaservices.logger.Logger;
+import com.formkiq.stacks.dynamodb.GsonUtil;
 import com.formkiq.stacks.dynamodb.config.ConfigService;
 import com.formkiq.stacks.dynamodb.config.SiteConfiguration;
 import com.formkiq.stacks.dynamodb.config.SiteConfigurationNotification;
 import com.formkiq.stacks.dynamodb.config.SiteConfigurationNotificationProvider;
 import com.formkiq.stacks.dynamodb.config.SiteConfigurationNotificationSmtp;
-import com.formkiq.stacks.dynamodb.GsonUtil;
 import com.formkiq.stacks.lambda.s3.DocumentAction;
 import com.formkiq.stacks.lambda.s3.ProcessActionStatus;
 import com.google.gson.JsonParseException;
+import java.io.IOException;
+import java.io.InvalidObjectException;
+import java.util.List;
+import java.util.Map;
 import software.amazon.awssdk.services.ses.model.Body;
 import software.amazon.awssdk.services.ses.model.Content;
-import software.amazon.awssdk.services.ses.model.Message;
 import software.amazon.awssdk.services.ses.model.Message.Builder;
+import software.amazon.awssdk.services.ses.model.Message;
 
 /**
  * {@link DocumentAction} for Notification {@link ActionType}.
@@ -86,9 +89,15 @@ public class NotificationAction implements DocumentAction {
   private String getCredential(final Map<?, ?> credentials, final String key) throws IOException {
     Object value = credentials != null ? credentials.get(key) : null;
     if (!(value instanceof String string) || isEmpty(trim(string))) {
-      throw new IOException("SMTP credentials secret must contain a non-empty '" + key + "'");
+      throw new InvalidObjectException(
+          "SMTP credentials secret must contain a non-empty '" + key + "'");
     }
     return string;
+  }
+
+  private boolean isSmtp(final SiteConfiguration config) {
+    return config.notification() != null
+        && config.notification().provider() == SiteConfigurationNotificationProvider.SMTP;
   }
 
   @Override
@@ -109,42 +118,22 @@ public class NotificationAction implements DocumentAction {
     String text = (String) action.parameters().get(PARAMETER_NOTIFICATION_TEXT);
     String html = (String) action.parameters().get(PARAMETER_NOTIFICATION_HTML);
 
-    sendEmail(config, null, cc, bcc, subject, text, html);
-
-    return new ProcessActionStatus(ActionStatus.COMPLETE);
-  }
-
-  private void sendEmail(final SiteConfiguration config, final String to, final String cc,
-      final String bcc, final String subject, final String text, final String html)
-      throws IOException {
-    SiteConfigurationNotification notification = config.notification();
-    if (notification != null
-        && notification.provider() == SiteConfigurationNotificationProvider.SMTP) {
-      sendSmtp(notification, to, cc, bcc, subject, text, html);
+    if (isSmtp(config)) {
+      sendSmtp(config.notification(), null, cc, bcc, subject, text, html);
     } else {
-      String source = notification != null ? notification.email() : config.notificationEmail();
+      String source = sender(config);
       if (isEmpty(trim(source))) {
         throw new IOException("Site notification configuration is not set");
       }
-      sendSes(source, to, cc, bcc, subject, text, html);
+      serviceCache.getExtension(SesService.class).sendEmail(source, null, cc, bcc,
+          sesMessage(subject, text, html));
     }
+    return new ProcessActionStatus(ActionStatus.COMPLETE);
   }
 
-  private void sendSes(final String source, final String to, final String cc, final String bcc,
-      final String subject, final String text, final String html) {
-    SesService ses = serviceCache.getExtension(SesService.class);
-
-    Builder msg = Message.builder().subject(Content.builder().data(subject).build());
-
-    if (!isEmpty(text)) {
-      msg = msg.body(Body.builder().text(Content.builder().data(text).build()).build());
-    }
-
-    if (!isEmpty(html)) {
-      msg = msg.body(Body.builder().html(Content.builder().data(html).build()).build());
-    }
-
-    ses.sendEmail(source, to, cc, bcc, msg.build());
+  private String sender(final SiteConfiguration config) {
+    return config.notification() != null ? config.notification().email()
+        : config.notificationEmail();
   }
 
   private void sendSmtp(final SiteConfigurationNotification notification, final String to,
@@ -177,12 +166,41 @@ public class NotificationAction implements DocumentAction {
    *
    * @param siteId site identifier
    * @param to recipient email address
-   * @throws IOException when the configuration is invalid or delivery fails
+   * @return provider acceptance or a sanitized diagnostic
    */
-  public void sendTestNotification(final String siteId, final String to) throws IOException {
+  public NotificationTestResult sendTestNotification(final String siteId, final String to) {
     ConfigService configService = serviceCache.getExtension(ConfigService.class);
-    SiteConfiguration config = configService.get(siteId);
+    SiteConfiguration config = configService.getFresh(siteId);
+    boolean smtp = isSmtp(config);
+    if (isEmpty(trim(sender(config))) || (smtp && config.notification().smtp() == null)) {
+      return new NotificationTestResult(Code.CONFIGURATION_INVALID);
+    }
+    String subject = "FormKiQ test notification";
     String text = "This is a test notification from FormKiQ for site " + siteId + ".";
-    sendEmail(config, to, null, null, "FormKiQ test notification", text, null);
+    try {
+      if (smtp) {
+        sendSmtp(config.notification(), to, null, null, subject, text, null);
+        return new NotificationTestResult(Code.SMTP_ACCEPTED);
+      }
+      serviceCache.getExtension(SesService.class).sendEmail(sender(config), to, null, null,
+          sesMessage(subject, text, null));
+      return new NotificationTestResult(Code.SES_ACCEPTED);
+    } catch (IOException | RuntimeException e) {
+      return NotificationTestFailure.classify(e, smtp);
+    }
+  }
+
+  private Message sesMessage(final String subject, final String text, final String html) {
+    Builder msg = Message.builder().subject(Content.builder().data(subject).build());
+
+    if (!isEmpty(text)) {
+      msg = msg.body(Body.builder().text(Content.builder().data(text).build()).build());
+    }
+
+    if (!isEmpty(html)) {
+      msg = msg.body(Body.builder().html(Content.builder().data(html).build()).build());
+    }
+
+    return msg.build();
   }
 }

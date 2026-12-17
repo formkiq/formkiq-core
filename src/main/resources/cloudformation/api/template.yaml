@@ -329,6 +329,8 @@ Resources:
           Ref: DocumentsTableName
         CacheTableName:
           Ref: CacheTableName
+        DocumentActionsProcessorName:
+          Fn::Sub: "/formkiq/${AppEnvironment}/lambda/DocumentActionsProcessor"
         DocumentSyncsTableName:
           Ref: DocumentSyncsTableName
         DocumentsS3Bucket:

@@ -40,6 +40,7 @@ import com.formkiq.aws.dynamodb.actions.ActionStatus;
 import com.formkiq.aws.dynamodb.actions.ActionType;
 import com.formkiq.aws.dynamodb.documents.DocumentArtifact;
 import com.formkiq.aws.secretsmanager.SecretsManagerService;
+import com.formkiq.module.events.notification.NotificationTestResult.Code;
 import com.formkiq.module.lambdaservices.AwsServiceCache;
 import com.formkiq.module.lambdaservices.ClassServiceExtension;
 import com.formkiq.module.lambdaservices.logger.LoggerRecorder;
@@ -49,13 +50,22 @@ import com.formkiq.stacks.dynamodb.config.SiteConfigurationNotification;
 import com.formkiq.stacks.dynamodb.config.SiteConfigurationNotificationProvider;
 import com.formkiq.stacks.dynamodb.config.SiteConfigurationNotificationSmtp;
 import com.formkiq.stacks.dynamodb.config.SiteConfigurationNotificationSmtpConnectionSecurity;
-import java.io.IOException;
-import java.util.List;
-import java.util.Map;
+import jakarta.mail.AuthenticationFailedException;
+import jakarta.mail.MessagingException;
 import jakarta.mail.Multipart;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.util.List;
+import java.util.Map;
+import javax.net.ssl.SSLHandshakeException;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.services.secretsmanager.model.ResourceNotFoundException;
+import software.amazon.awssdk.services.secretsmanager.model.SecretsManagerException;
+import software.amazon.awssdk.services.ses.model.MessageRejectedException;
+import software.amazon.awssdk.services.ses.model.SesException;
 
 /** Tests for {@link NotificationAction}. */
 class NotificationActionTest {
@@ -190,11 +200,60 @@ class NotificationActionTest {
     assertEquals(ActionStatus.COMPLETE, result.actionStatus());
   }
 
+  @Test
+  void testInvalidTestCredentials() {
+    // given
+    var cache = smtpServiceCache("{\"username\":\"only\"}",
+        SiteConfigurationNotificationSmtpConnectionSecurity.STARTTLS);
+    var sender = new CapturingSmtpEmailSender();
+
+    // when
+    var result = new NotificationAction(null, cache, sender).sendTestNotification("site123",
+        "recipient@example.com");
+
+    // then
+    assertEquals(Code.SECRET_INVALID_FORMAT, result.code());
+    assertNull(sender.email);
+  }
+
+  @Test
+  void testSesRejections() {
+    // given
+    var rejection = MessageRejectedException.builder().message("private address").build();
+    var denied = SesException.builder().statusCode(403).message("private ARN").build();
+
+    // when
+    var rejectedResult = NotificationTestFailure.classify(rejection, false);
+    var deniedResult = NotificationTestFailure.classify(denied, false);
+
+    // then
+    assertEquals(Code.SES_MESSAGE_REJECTED, rejectedResult.code());
+    assertEquals(Code.SES_ACCESS_DENIED, deniedResult.code());
+  }
+
   /** SMTP credentials are not exposed by the email value's string representation. */
   @Test
   void testSmtpEmailToStringRedactsCredentials() {
     assertEquals("SmtpEmail[redacted]",
         smtpEmail(SiteConfigurationNotificationSmtpConnectionSecurity.STARTTLS).toString());
+  }
+
+  @Test
+  void testSmtpFailures() {
+    // given
+    Map<Exception, Code> failures = Map.of(new SSLHandshakeException("private"),
+        Code.SMTP_TLS_FAILED, new ConnectException("private"), Code.SMTP_CONNECTION_FAILED,
+        new SocketTimeoutException("private"), Code.SEND_TIMEOUT,
+        new MessagingException("550 sender rejected"), Code.SMTP_MESSAGE_REJECTED,
+        SecretsManagerException.builder().statusCode(403).build(), Code.SECRET_ACCESS_DENIED,
+        ResourceNotFoundException.builder().build(), Code.SECRET_NOT_FOUND);
+    for (var entry : failures.entrySet()) {
+      // when
+      var result = NotificationTestFailure.classify(new IOException("SMTP", entry.getKey()), true);
+
+      // then
+      assertEquals(entry.getValue(), result.code());
+    }
   }
 
   /** Implicit TLS encrypts the SMTP connection from the start. */
@@ -205,6 +264,30 @@ class NotificationActionTest {
 
     assertEquals("true", session.getProperty("mail.smtp.ssl.enable"));
     assertNull(session.getProperty("mail.smtp.starttls.enable"));
+  }
+
+  @Test
+  void testSmtpLoginFailure() {
+    // given
+    var cache = smtpServiceCache("{\"username\":\"user\",\"password\":\"test\"}",
+        SiteConfigurationNotificationSmtpConnectionSecurity.STARTTLS);
+    var sender = new SmtpEmailSender() {
+      @Override
+      void send(final SmtpEmail email) throws IOException {
+        throw new IOException("Unable to send SMTP notification",
+            new AuthenticationFailedException("535 5.7.8 private server reply"));
+      }
+    };
+
+    // when
+    var result = new NotificationAction(null, cache, sender).sendTestNotification("site123",
+        "recipient@example.com");
+
+    // then
+    assertEquals(Code.SMTP_AUTHENTICATION_FAILED, result.code());
+    assertEquals(535, result.smtpResponseCode());
+    assertEquals("The SMTP server rejected the login. Verify the username and password "
+        + "in the configured secret.", result.code().message());
   }
 
   /** SMTP messages preserve all recipients and text/HTML alternatives. */
@@ -301,15 +384,19 @@ class NotificationActionTest {
 
   /** Test notifications use a To recipient and fixed diagnostic content. */
   @Test
-  void testSmtpTestNotification() throws IOException {
+  void testSmtpTestNotification() {
+    // given
     CapturingSmtpEmailSender sender = new CapturingSmtpEmailSender();
     AwsServiceCache cache =
         smtpServiceCache("{\"username\":\"smtp-user\",\"password\":\"smtp-password\"}",
             SiteConfigurationNotificationSmtpConnectionSecurity.STARTTLS);
 
-    new NotificationAction(null, cache, sender).sendTestNotification("site123",
+    // when
+    var result = new NotificationAction(null, cache, sender).sendTestNotification("site123",
         "recipient@example.com");
 
+    // then
+    assertEquals(Code.SMTP_ACCEPTED, result.code());
     assertEquals("recipient@example.com", sender.email.to());
     assertNull(sender.email.cc());
     assertNull(sender.email.bcc());

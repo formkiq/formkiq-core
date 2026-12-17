@@ -95,6 +95,10 @@ Parameters:
     Type: String
     Description: Documents Stage S3 Bucket Name
 
+  DocumentActionsProcessorName:
+    Type: AWS::SSM::Parameter::Value<String>
+    Description: SSM parameter containing the document actions Lambda function name
+
   SnsDocumentEventArn:
     Type: String
     Description: SNS Topic for Document Events
@@ -262,6 +266,8 @@ Resources:
             Ref: DocumentsS3Bucket
           STAGE_DOCUMENTS_S3_BUCKET: 
             Ref: DocumentsStageS3Bucket
+          DOCUMENT_ACTIONS_PROCESSOR_URL:
+            Fn::Sub: "https://lambda.${AWS::Region}.${AWS::URLSuffix}/2015-03-31/functions/${DocumentActionsProcessorName}/invocations"
           SNS_DOCUMENT_EVENT: 
             Ref: SnsDocumentEventArn
           ENABLE_PUBLIC_URLS: 
@@ -373,6 +379,10 @@ Resources:
               - logs:CreateLogStream
               - logs:PutLogEvents
               Resource: "*"
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource:
+                Fn::Sub: "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${DocumentActionsProcessorName}"
             - Effect: Allow
               Action:
               - ses:ListIdentities
