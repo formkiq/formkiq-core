@@ -1,4 +1,4 @@
-FROM quay.io/keycloak/keycloak:26.8.2-3
+FROM quay.io/keycloak/keycloak:26.8.3
 
 # Set environment variables for Keycloak
 ENV KC_BOOTSTRAP_ADMIN_USERNAME=admin
