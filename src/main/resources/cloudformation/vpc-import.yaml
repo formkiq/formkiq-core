@@ -5,7 +5,11 @@ Description: FormKiQ - VPC
 Parameters:
 
   VpcId:
-    Description: "The ID of the existing VPC"
+    Description: >-
+      The ID of the existing VPC. For FormKiQ Lambda functions that download
+      the console or call public APIs, route outbound internet traffic from
+      each private subnet through a NAT gateway or equivalent. This template
+      does not create a NAT gateway.
     Type: String
 
   VpcCidr:
@@ -204,7 +208,8 @@ Resources:
     Type: 'AWS::EC2::VPCEndpoint'
     Condition: IsEnableVpcEndpoints
     Properties:
-      PrivateDnsEnabled: true
+      # Keep public API Gateway hostnames resolvable from the VPC.
+      PrivateDnsEnabled: false
       VpcEndpointType: Interface
       ServiceName:
         Fn::Sub: 'com.amazonaws.${AWS::Region}.execute-api'

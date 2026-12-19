@@ -5,7 +5,10 @@ Description: FormKiQ - VPC
 Parameters:
 
   EnableNatGateway:
-    Description: Enable a NAT Gateway for private subnets outbound internet access (requires public subnets)
+    Description: >-
+      Set to true when FormKiQ Lambda functions in private subnets need internet
+      access to download the console or call public APIs. This template creates
+      a NAT gateway only when all three public subnet CIDRs are set.
     Default: "false"
     Type: String
     AllowedValues: ["false", "true"]
@@ -928,7 +931,8 @@ Resources:
     Type: 'AWS::EC2::VPCEndpoint'
     Condition: IsEnableVpcEndpoints
     Properties:
-      PrivateDnsEnabled: true
+      # Keep public API Gateway hostnames resolvable from the VPC.
+      PrivateDnsEnabled: false
       VpcEndpointType: Interface      
       ServiceName: 
         Fn::Sub: 'com.amazonaws.${AWS::Region}.execute-api'
