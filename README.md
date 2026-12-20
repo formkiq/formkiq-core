@@ -97,6 +97,12 @@ These rounded figures cover the listed components only. API Gateway, downloads/d
 ### Run locally with Docker
 The `apps/netty-server` module mimics the AWS API Gateway + Lambda runtime so FormKiQ Core can run as a Docker Compose stack.
 
+Docker Compose supports both x86-64 (`linux/amd64`) and ARM64 (`linux/arm64`).
+The Docker Hub workflows publish both platforms under each API server and
+Keycloak image tag. Compose selects the host platform automatically. The
+`-arm64.zip` package name identifies the release build, and the included
+Dockerfiles can build locally on either platform.
+
 Requirements:
 - Docker
 - Java 25
@@ -118,7 +124,7 @@ Unpack and start FormKiQ:
 
 ```bash
 cd build/distributions
-unzip formkiq-core-netty-server-*.zip
+unzip formkiq-core-netty-server-*-arm64.zip
 cd formkiq-core-netty-server-*
 docker compose up --build
 ```
@@ -170,6 +176,10 @@ Source: [Platform Overview](https://docs.formkiq.com/docs/platform/overview), in
 - `libs/`: shared libraries.
 - `packaging/`: AWS Cloud, CloudFormation, and OpenAPI packaging.
 - Templates/assets: `src/main/resources/cloudformation`, `docs/`, `images/`, `docker/`.
+
+Core builds ARM64 AWS Cloud and Netty distribution ZIPs. Use an ARM64 host for
+native Lambda builds. The AWS package includes the ARM64 Tesseract layer.
+Regional deployments publish templates directly under the release version.
 
 Common commands:
 

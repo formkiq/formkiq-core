@@ -35,15 +35,6 @@ on:
       # The console README is contributor documentation, not a package input.
       - '!apps/console/README.md'
   workflow_dispatch:
-    inputs:
-      architecture:
-        description: 'Lambda build architecture'
-        type: choice
-        required: true
-        default: arm64
-        options:
-          - arm64
-          - x86_64
 
 permissions:
   contents: read
@@ -52,10 +43,8 @@ permissions:
 jobs:
   build:
 
-    name: Build (${{ inputs.architecture || 'arm64' }})
-    runs-on: ${{ inputs.architecture == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
-    env:
-      LAMBDA_ARCHITECTURE: ${{ inputs.architecture || 'arm64' }}
+    name: Build (arm64)
+    runs-on: ubuntu-24.04-arm
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -72,24 +61,17 @@ jobs:
           ossIndexPassword=${{ secrets.OSS_INDEX_PASSWORD }}
           nvdKey=${{ secrets.NVD_KEY }}
           EOF
-      - name: Install architecture-specific build tools
+      - name: Install ARM64 build tools
         run: |
-          case "$LAMBDA_ARCHITECTURE/$RUNNER_ARCH" in
-            x86_64/X64) tool_arch=amd64 ;;
-            arm64/ARM64) tool_arch=arm64 ;;
-            *) echo "Runner does not match $LAMBDA_ARCHITECTURE" >&2; exit 1 ;;
-          esac
-          case "$tool_arch" in
-            amd64) ytt_sha256=b6dd3ed8774c98e17f0e6d5d50486ab796b455d4068cc2dde761e78694303300; gomplate_sha256=2a618bfb02a54dd3c76d92ae4375ccc1f33eeb0545d6565ea7c3388359cb93f8 ;;
-            arm64) ytt_sha256=291f93782a09e18157ba43e17476c2644477fae0e81277452a25ff545f47fbb1; gomplate_sha256=d00242bd08eda5badcea34491b392437237722e7d7e00f8ed05686124a43f61b ;;
-          esac
+          ytt_sha256=291f93782a09e18157ba43e17476c2644477fae0e81277452a25ff545f47fbb1
+          gomplate_sha256=d00242bd08eda5badcea34491b392437237722e7d7e00f8ed05686124a43f61b
           mkdir -p "$HOME/.local/bin"
           curl --fail --silent --show-error --location --retry 3 \
             -o "$HOME/.local/bin/ytt" \
-            "https://github.com/carvel-dev/ytt/releases/download/v0.56.0/ytt-linux-$tool_arch"
+            "https://github.com/carvel-dev/ytt/releases/download/v0.56.0/ytt-linux-arm64"
           curl --fail --silent --show-error --location --retry 3 \
             -o "$HOME/.local/bin/gomplate" \
-            "https://github.com/hairyhenderson/gomplate/releases/download/v5.3.1/gomplate_linux-$tool_arch"
+            "https://github.com/hairyhenderson/gomplate/releases/download/v5.3.1/gomplate_linux-arm64"
           echo "${ytt_sha256}  $HOME/.local/bin/ytt" | sha256sum --check -
           echo "${gomplate_sha256}  $HOME/.local/bin/gomplate" | sha256sum --check -
           chmod +x "$HOME/.local/bin/ytt" "$HOME/.local/bin/gomplate"
@@ -115,15 +97,14 @@ jobs:
             && (github.ref_name == 'master' ||  github.ref_name == 'main' || startsWith(github.ref_name, 'v')) }}
         run: >-
           ./gradlew assembleAwsCloud assembleNettyServer
-          -PlambdaArchitecture="$LAMBDA_ARCHITECTURE"
           --scan --no-daemon --console=plain
       - name: Select distribution packages
         id: packages
         run: |
           mapfile -t aws_packages < <(find build/distributions -maxdepth 1 -type f \
-            -name "formkiq-core-*-$LAMBDA_ARCHITECTURE.zip" ! -name "formkiq-core-netty-server-*-$LAMBDA_ARCHITECTURE.zip")
+            -name "formkiq-core-*-arm64.zip" ! -name "formkiq-core-netty-server-*-arm64.zip")
           mapfile -t netty_packages < <(find build/distributions -maxdepth 1 -type f \
-            -name "formkiq-core-netty-server-*-$LAMBDA_ARCHITECTURE.zip")
+            -name "formkiq-core-netty-server-*-arm64.zip")
           if [[ "${#aws_packages[@]}" -ne 1 || "${#netty_packages[@]}" -ne 1 ]]; then
             echo "Expected exactly one AWS Cloud and one Netty package" >&2
             exit 1
@@ -133,7 +114,7 @@ jobs:
       - name: Upload distribution packages
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: formkiq-packages-${{ env.LAMBDA_ARCHITECTURE }}
+          name: formkiq-packages-arm64
           path: |
             ${{ steps.packages.outputs.aws_cloud }}
             ${{ steps.packages.outputs.netty }}
@@ -142,7 +123,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: test-reports-${{ env.LAMBDA_ARCHITECTURE }}
+          name: test-reports-arm64
           path: "**/build/reports/*"
           retention-days: 5
       - name: Set AWS credentials
@@ -159,5 +140,5 @@ jobs:
           AWS_CLOUD_PACKAGE: ${{ steps.packages.outputs.aws_cloud }}
           NETTY_PACKAGE: ${{ steps.packages.outputs.netty }}
         run: |
-          aws s3 cp "$AWS_CLOUD_PACKAGE" "s3://$S3_BUCKET/formkiq-core/$LAMBDA_ARCHITECTURE/"
-          aws s3 cp "$NETTY_PACKAGE" "s3://$S3_BUCKET/formkiq-core-netty-server/$LAMBDA_ARCHITECTURE/"
+          aws s3 cp "$AWS_CLOUD_PACKAGE" "s3://$S3_BUCKET/formkiq-core/arm64/"
+          aws s3 cp "$NETTY_PACKAGE" "s3://$S3_BUCKET/formkiq-core-netty-server/arm64/"

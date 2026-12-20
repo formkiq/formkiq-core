@@ -10,13 +10,6 @@ plugins {
 
 repositories { mavenCentral() }
 
-def detectedLambdaArchitecture = ["aarch64", "arm64"].contains(System.getProperty("os.arch")) ? "arm64" : "x86_64"
-def lambdaArchitecture = providers.gradleProperty("lambdaArchitecture").orElse(detectedLambdaArchitecture)
-if (!["x86_64", "arm64"].contains(lambdaArchitecture.get())) {
-  throw new GradleException("Invalid lambdaArchitecture '${lambdaArchitecture.get()}'. Expected one of: x86_64, arm64")
-}
-ext.lambdaArchitectureProvider = lambdaArchitecture
-
 allprojects {
 
   version = '1.20.0'
@@ -32,8 +25,13 @@ allprojects {
   group = 'com.formkiq.stacks'
 
   tasks.withType(com.formkiq.gradle.GraalvmNativeTask).configureEach {
-    // Native outputs cannot be shared between target architectures or build hosts.
-    inputs.property('lambdaArchitecture', lambdaArchitecture)
+    if (project.name.startsWith('lambda-')) {
+      doFirst {
+        if (!(System.getProperty('os.arch') in ['aarch64', 'arm64'])) {
+          throw new GradleException('Core native Lambda builds require an ARM64 host')
+        }
+      }
+    }
     inputs.property('nativeBuildHostArchitecture', System.getProperty('os.arch'))
     inputs.property('nativeBuildHostOs', System.getProperty('os.name'))
   }

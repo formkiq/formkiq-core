@@ -1,5 +1,5 @@
 FROM amazonlinux:2023 AS builder
-ARG LAMBDA_ARCHITECTURE=x86_64
+RUN test "$(uname -m)" = aarch64
 ARG TESSERACT_VERSION=5.5.2
 ARG LEPTONICA_VERSION=1.87.0
 ARG TESSERACT_SHA256=6235ea0dae45ea137f59c09320406f5888383741924d98855bd2ce0d16b54f21
@@ -42,7 +42,7 @@ RUN for language in eng osd; do \
         -o "/layer/tesseract/share/tessdata/${language}.traineddata"; \
     done
 WORKDIR /layer
-RUN zip -r "/tmp/layer-tesseract-${TESSERACT_VERSION}-${LAMBDA_ARCHITECTURE}.zip" .
+RUN zip -r "/tmp/layer-tesseract-${TESSERACT_VERSION}-arm64.zip" .
 
 # Smoke-test in the same minimal runtime and filesystem layout as the Java Lambda.
 FROM public.ecr.aws/lambda/java:25 AS smoke

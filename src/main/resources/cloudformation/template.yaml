@@ -232,7 +232,6 @@ Resources:
           Ref: VpcStackName
         FormKiQType: "core"
         FormKiQVersion: #@ data.values.version or assert.fail("missing version")
-        LambdaArchitecture: #@ data.values.lambdaArchitecture or assert.fail("missing lambdaArchitecture")
 
   CoreStorage:
     Type: AWS::Serverless::Application
@@ -259,10 +258,6 @@ Resources:
           Fn::GetAtt:
             - Config
             - Outputs.FormKiQType
-        LambdaArchitecture:
-          Fn::GetAtt:
-            - Config
-            - Outputs.LambdaArchitecture
       Tags:
         Application: "FormKiQ"
         AppEnvironment: 
@@ -342,10 +337,6 @@ Resources:
           Ref: LogLevelApplication
         LogLevelSystem:
           Ref: LogLevelSystem
-        LambdaArchitecture:
-          Fn::GetAtt:
-            - Config
-            - Outputs.LambdaArchitecture
 
   CoreConsoleInstall:
     Type: AWS::Serverless::Application
@@ -405,10 +396,6 @@ Resources:
           Ref: LogLevelSystem
         UserPoolTier:
           Ref: UserPoolTier
-        LambdaArchitecture:
-          Fn::GetAtt:
-            - Config
-            - Outputs.LambdaArchitecture
         
   SsmProperties:
     Type: AWS::Serverless::Application
@@ -522,10 +509,6 @@ Resources:
           Fn::GetAtt:
             - Config
             - Outputs.FormKiQVersion
-        LambdaArchitecture:
-          Fn::GetAtt:
-            - Config
-            - Outputs.LambdaArchitecture
       Tags:
         Application: "FormKiQ"
         AppEnvironment: 
@@ -624,10 +607,6 @@ Resources:
           Ref: LogLevelApplication
         LogLevelSystem:
           Ref: LogLevelSystem
-        LambdaArchitecture:
-          Fn::GetAtt:
-            - Config
-            - Outputs.LambdaArchitecture
 
   Monitoring:
     Type: AWS::Serverless::Application

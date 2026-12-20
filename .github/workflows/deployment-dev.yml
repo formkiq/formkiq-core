@@ -13,14 +13,6 @@ on:
       version:
         description: 'The FormKiQ version number string to deploy.'
         required: true
-      architecture:
-        description: 'Distribution architecture'
-        type: choice
-        required: true
-        default: arm64
-        options:
-          - arm64
-          - x86_64
       aws-region:
         description: 'AWS region to deploy to'
         type: choice
@@ -48,8 +40,6 @@ jobs:
   build:
 
     runs-on: ubuntu-24.04
-    env:
-      LAMBDA_ARCHITECTURE: ${{ inputs.architecture }}
 
     steps:
     - uses: actions/checkout@v7.0.1
@@ -60,10 +50,9 @@ jobs:
         role-session-name: formkiq-core-deployment-dev
         aws-region: ${{ github.event.inputs.aws-region }}
         retry-max-attempts: 3
-    - name: Publish selected architecture to regional S3 buckets
+    - name: Publish ARM64 release to regional S3 buckets
       env:
         S3_BUCKET: ${{ secrets.S3_BUCKET }}
         FORMKIQ_VERSION: ${{ inputs.version }}
-        LAMBDA_ARCHITECTURE: ${{ inputs.architecture }}
         SELECTED_AWS_REGION: ${{ inputs['aws-region'] }}
-      run: bash scripts/publish-aws-cloud.sh "$FORMKIQ_VERSION" "$LAMBDA_ARCHITECTURE" "$SELECTED_AWS_REGION"
+      run: bash scripts/publish-aws-cloud.sh "$FORMKIQ_VERSION" "$SELECTED_AWS_REGION"

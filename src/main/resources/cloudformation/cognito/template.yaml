@@ -161,13 +161,6 @@ Parameters:
       - "true"
       - "false"
 
-  LambdaArchitecture:
-    Type: String
-    Description: Lambda instruction set architecture
-    AllowedValues:
-      - x86_64
-      - arm64
-
 Conditions:
 
   HasS3AccessLogsBucket:
@@ -323,7 +316,7 @@ Resources:
       Runtime: provided.al2023
       Tracing: Active
       Architectures:
-        - Ref: LambdaArchitecture
+        - arm64
       Description: Lambda function that processes Cognito Custom Email Messages
       MemorySize: 1024
       Role:

@@ -13,14 +13,6 @@ on:
       version:
         description: 'The FormKiQ version number string to deploy.'
         required: true
-      architecture:
-        description: 'Distribution architecture'
-        type: choice
-        required: true
-        default: arm64
-        options:
-          - arm64
-          - x86_64
 
 permissions:
   contents: read
@@ -40,14 +32,13 @@ jobs:
         role-session-name: formkiq-core-deployment
         aws-region: us-east-1
         retry-max-attempts: 3
-    - name: Publish architecture-specific release
+    - name: Publish ARM64 release
       env:
         S3_BUCKET: ${{ secrets.S3_BUCKET }}
         FORMKIQ_VERSION: ${{ inputs.version }}
-        LAMBDA_ARCHITECTURE: ${{ inputs.architecture }}
         PUBLISH_OPENSEARCH_BASTION: 'true'
       run: >-
-        bash scripts/publish-aws-cloud.sh "$FORMKIQ_VERSION" "$LAMBDA_ARCHITECTURE"
+        bash scripts/publish-aws-cloud.sh "$FORMKIQ_VERSION"
         us-east-1
         us-east-2
         ca-central-1

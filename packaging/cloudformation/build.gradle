@@ -21,11 +21,9 @@ def openApiPathPartialFiles = {
     include "**/*.yaml"
   }.files.sort { a, b -> a.name <=> b.name ?: a.path <=> b.path }.collect { it.absolutePath }
 }
-def lambdaArchitecture = rootProject.ext.lambdaArchitectureProvider
 
 ytt {
   defaultDataValues.put("version", project.version.toString())
-  defaultDataValues.put("lambdaArchitecture", lambdaArchitecture.get())
 
   specs {
     apiLambda {

@@ -100,8 +100,8 @@ Resources:
     Properties:
       Description: Lambda Layer containing Tesseract binary
       CompatibleArchitectures:
-        - #@ data.values.lambdaArchitecture
-      ContentUri: #@ "./layer-tesseract-5.5.2-" + data.values.lambdaArchitecture + ".zip"
+        - arm64
+      ContentUri: ./layer-tesseract-5.5.2-arm64.zip
 
   OcrProcessorApiInvokePermission:
     Type: "AWS::Lambda::Permission"
@@ -124,7 +124,7 @@ Resources:
       Description: Lambda function to convert document to Tesseract
       Runtime: java25
       Architectures:
-        - #@ data.values.lambdaArchitecture
+        - arm64
       Timeout: 
         Fn::Sub: "${LambdaTimeout}"
       MemorySize: 
