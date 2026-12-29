@@ -40,7 +40,9 @@ final class ApiPermissionBitmap {
     /** Original permission catalog. */
     V1("v1:", 66),
     /** Adds the permissions to resolve and revoke document short links. */
-    V2("v2:", 68);
+    V2("v2:", 68),
+    /** Adds analytics search without reinterpreting a reserved bit in older grants. */
+    V3("v3:", 69);
 
     /** Wire-format prefix. */
     private final String prefix;

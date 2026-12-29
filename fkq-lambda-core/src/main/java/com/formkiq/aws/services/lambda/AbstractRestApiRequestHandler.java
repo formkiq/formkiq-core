@@ -68,10 +68,10 @@ public abstract class AbstractRestApiRequestHandler
   private static final long MAX_PAYLOAD_SIZE_MB = 6L * 1024 * 1024;
   /** Request headers whose values must not be logged. */
   private static final Set<String> SENSITIVE_REQUEST_HEADERS =
-      Set.of("authorization", "x-amz-security-token");
-  /** Document contents and OAuth tokens to redact from incoming JSON bodies. */
-  private static final List<String> SENSITIVE_REQUEST_BODY_FIELDS =
-      List.of("PDFBytes", "documentBase64", "access_token", "refresh_token");
+      Set.of("authorization", "x-amz-security-token", "x-formkiq-delegation-token");
+  /** Document contents, tokens and query predicates to redact from incoming JSON bodies. */
+  private static final List<String> SENSITIVE_REQUEST_BODY_FIELDS = List.of("PDFBytes",
+      "documentBase64", "access_token", "refresh_token", "continuationToken", "where", "having");
 
   private static void resetThreadLocal() {
     ApiAuthorization.logout();
@@ -531,7 +531,8 @@ public abstract class AbstractRestApiRequestHandler
   }
 
   private boolean isSensitiveRequestHeader(final String key) {
-    return key != null && SENSITIVE_REQUEST_HEADERS.contains(key.toLowerCase());
+    return key != null
+        && SENSITIVE_REQUEST_HEADERS.contains(key.toLowerCase(java.util.Locale.ROOT));
   }
 
   private void log(final ApiAuthorization authorization, final ApiGatewayRequestEvent event,

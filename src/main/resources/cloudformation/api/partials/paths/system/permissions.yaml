@@ -44,6 +44,11 @@ paths:
                     roleTypes:
                       - name: READ
                         groups:
+                          - name: ANALYTICS
+                            label: Analytics
+                            permissions:
+                              - name: READ_ANALYTICS
+                                description: Query document metadata, attributes and tags with Exasift.
                           - name: DOCUMENTS
                             label: Documents
                             permissions:
@@ -168,6 +173,7 @@ components:
       description: Permission group identifier
       enum:
         - ACCESS_CONTROL
+        - ANALYTICS
         - ATTRIBUTES
         - DOCUMENT_ACTIONS
         - DOCUMENT_ATTRIBUTES
@@ -207,6 +213,7 @@ components:
         Generic entity grants do not grant access to these two preset types.
       enum:
         - GOVERN_ACCESS_CONTROL
+        - READ_ANALYTICS
         - READ_ATTRIBUTES
         - WRITE_ATTRIBUTES
         - DELETE_ATTRIBUTES
@@ -291,6 +298,7 @@ components:
         - WRITE
         - GOVERN
         - GOVERN_ACCESS_CONTROL
+        - READ_ANALYTICS
         - READ_ATTRIBUTES
         - WRITE_ATTRIBUTES
         - DELETE_ATTRIBUTES

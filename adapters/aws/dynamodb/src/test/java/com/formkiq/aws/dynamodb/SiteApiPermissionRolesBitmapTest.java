@@ -43,6 +43,25 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** Tests the versioned wire format, exact grant restoration and invalid payload rejection. */
 class SiteApiPermissionRolesBitmapTest {
 
+  /** Version 3 preserves the analytics grant without granting document read access. */
+  @Test
+  void testAnalyticsGrant() {
+    // given
+    var role = ApiPermissionRole.builder(ApiPermissionRoleType.CUSTOM)
+        .permissions(Set.of(ApiPermission.READ_ANALYTICS)).build();
+    var sites = new SiteApiPermissionRoles(List.of(new SiteApiPermissionRole("finance", role)));
+
+    // when
+    var exported = sites.exportPermissions();
+    var restored = SiteApiPermissionRoles.importPermissions(exported);
+
+    // then
+    assertEquals(Map.of("finance", "v3:AAAAAAAAAAAg"), exported);
+    assertTrue(restored.hasPermission("finance", ApiPermission.READ_ANALYTICS));
+    assertFalse(restored.hasPermission("finance", ApiPermission.READ_DOCUMENTS));
+    assertFalse(restored.hasPermission("other", ApiPermission.READ_ANALYTICS));
+  }
+
   /** Zero grants and zero sites have distinct round-trip representations. */
   @Test
   void testEmptyPermissions() {
@@ -90,9 +109,10 @@ class SiteApiPermissionRolesBitmapTest {
    * @param bitmap invalid bitmap
    */
   @ParameterizedTest
-  @ValueSource(strings = {"", "v0:AAAAAAAAAAAA", "v3:AAAAAAAAAAAA", "AAAAAAAAAAAA", "v1:", "v1:%%%",
+  @ValueSource(strings = {"", "v0:AAAAAAAAAAAA", "v4:AAAAAAAAAAAA", "AAAAAAAAAAAA", "v1:", "v1:%%%",
       "v1:AQ", "v1:AAAAAAAAAAA", "v1:AAAAAAAAAAAAAA", "v1:AAAAAAAAAAAA=", "v1:////////////",
-      "v1:AAAAAAAAAAAI", "v1:AAAAAAAAAACA", "v1:AAAAAAAAAAAQ", "v2:AAAAAAAAAAAg"})
+      "v1:AAAAAAAAAAAI", "v1:AAAAAAAAAACA", "v1:AAAAAAAAAAAQ", "v2:AAAAAAAAAAAg",
+      "v3:AAAAAAAAAABA"})
   void testInvalidBitmap(final String bitmap) {
     // given
     Map<String, String> encoded = Map.of("site-a", "v1:AQAAAAAAAAAA", "site-b", bitmap);
@@ -320,4 +340,3 @@ class SiteApiPermissionRolesBitmapTest {
     assertEquals(expected, imported.exportPermissions());
   }
 }
-

@@ -31,6 +31,11 @@
 		<allow pkg="com.google.gson" />
 		<allow pkg="com.formkiq.strings" />
 
+		<subpackage name="analytics">
+			<allow class="com.formkiq.testutils.api.ApiHttpResponse" />
+			<allow class="com.formkiq.testutils.api.HttpRequestBuilder" />
+		</subpackage>
+
 		<subpackage name="attributes">
 			<allow pkg="com.formkiq.testutils.api" />
 		</subpackage>

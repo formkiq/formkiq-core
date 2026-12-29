@@ -30,6 +30,8 @@ package com.formkiq.aws.dynamodb;
 public enum ApiPermissionGroup {
   /** Access Control client tag. */
   ACCESS_CONTROL("Access Control"),
+  /** Analytics client tag. */
+  ANALYTICS("Analytics"),
   /** Attributes client tag. */
   ATTRIBUTES("Attributes"),
   /** Document Actions client tag. */

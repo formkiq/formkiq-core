@@ -58,6 +58,9 @@ public enum ApiPermission {
   /** Govern permission for Access Control. */
   GOVERN_ACCESS_CONTROL(5, ApiPermissionRoleType.GOVERN, ApiPermissionGroup.ACCESS_CONTROL,
       "Read and manage access-control policies."),
+  /** Read analytics queries in the selected site. */
+  READ_ANALYTICS(69, ApiPermissionRoleType.READ, ApiPermissionGroup.ANALYTICS,
+      "Query document metadata, attributes and tags in this site."),
   /** Read permission for Attributes. */
   READ_ATTRIBUTES(6, ApiPermissionRoleType.READ, ApiPermissionGroup.ATTRIBUTES,
       "Read attribute definitions and allowed values."),

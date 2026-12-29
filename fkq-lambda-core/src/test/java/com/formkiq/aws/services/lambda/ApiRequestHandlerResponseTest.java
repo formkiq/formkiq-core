@@ -25,6 +25,7 @@ package com.formkiq.aws.services.lambda;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
@@ -69,5 +70,24 @@ class ApiRequestHandlerResponseTest {
 
     // then
     assertEquals(ApiResponseStatus.SC_BAD_REQUEST.getStatusCode(), response.statusCode());
+  }
+
+  /** JSON response bodies omit null properties while retaining false, zero and empty objects. */
+  @Test
+  void testJsonBodyOmitsNullProperties() {
+    // given
+    var body = JsonParser.parseString("""
+        {"missing":null,"items":[{"key":null,"values":{"a":null,"b":0,"c":false}},
+        {"values":{"unused":null}}]}
+        """);
+
+    // when
+    var response = ApiRequestHandlerResponse.builder().ok().body(body).build().toMap();
+
+    // then
+    var expected = JsonParser.parseString("""
+        {"items":[{"values":{"b":0,"c":false}},{"values":{}}]}
+        """);
+    assertEquals(expected, JsonParser.parseString((String) response.get("body")));
   }
 }

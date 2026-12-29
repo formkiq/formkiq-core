@@ -32,7 +32,7 @@ info:
       - OAuth(JWT)
       - AWS IAM
       - API Key
-  version: 1.19.3
+  version: 1.20.0
 tags:
 - name: documents
   description: API for the add, updating and fetching of documents
@@ -245,6 +245,219 @@ paths:
       - ApiAuthorization: []
       x-amazon-apigateway-integration:
         $ref: '#/components/x-amazon-apigateway-integrations/lambdaApi200'
+  /analytics/search:
+    post:
+      operationId: SearchAnalytics
+      summary: Query documents, attributes and tags
+      description: |-
+        Requires the Exasift module and the READ_ANALYTICS permission for this site.
+        The READ umbrella grant includes READ_ANALYTICS automatically. READ_DOCUMENTS
+        alone is insufficient. Existing site, document and field restrictions apply
+        to every table, including filters, counts and joins.
+        The service rejects queries whose access restrictions cannot be enforced.
+
+        Search the latest committed stream data for one site. The index can lag writes.
+        Historical documents and assignments predating stream coverage may be absent.
+        Counts and totals describe indexed rows only. Deleted and inaccessible documents
+        and their assignments are excluded. Use documentId to identify a FormKiQ document.
+
+        Send an Exasift v2 query with logical table names. FormKiQ resolves the database
+        from siteId. Physical table names, database IDs and internal read views are unavailable.
+        Only rows paginate. To resume, repeat the query with page.continuationToken and
+        optionally change page.size. Authorization is checked again on each request.
+        Each page uses current committed data, so edits can change later pages.
+      x-formkiq-required-permission: READ_ANALYTICS
+      tags:
+      - Analytics
+      parameters:
+      - $ref: '#/components/parameters/siteIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchAnalyticsRequest'
+            examples:
+              documents:
+                summary: Count documents and sum bytes by content type
+                value:
+                  table: documents
+                  result: groups
+                  groupBy:
+                  - contentType
+                  aggregates:
+                  - op: count
+                    as: documentCount
+                  - op: sum
+                    column: contentLength
+                    as: totalBytes
+              attributes:
+                summary: Find invoice amounts over 1000
+                value:
+                  table: documentAttributes
+                  select:
+                  - documentId
+                  - numberValue
+                  where:
+                    and:
+                    - eq:
+                        key: invoiceAmount
+                    - gt:
+                        numberValue: 1000
+                  page:
+                    size: 25
+              tags:
+                summary: Count sales department tag assignments
+                value:
+                  table: documentTags
+                  result: count
+                  where:
+                    and:
+                    - eq:
+                        key: department
+                    - eq:
+                        value: sales
+              total:
+                summary: Sum document sizes
+                value:
+                  table: documents
+                  result: aggregate
+                  aggregates:
+                  - op: sum
+                    column: contentLength
+                    as: totalBytes
+              joined:
+                summary: Find PDF invoice amounts in the sales department
+                value:
+                  table: documents
+                  alias: d
+                  joins:
+                  - type: inner
+                    table: documentAttributes
+                    alias: a
+                    "on":
+                      left: d.documentId
+                      right: a.documentId
+                  - type: inner
+                    table: documentTags
+                    alias: t
+                    "on":
+                      left: d.documentId
+                      right: t.documentId
+                  select:
+                  - d.documentId
+                  - d.path
+                  - a.numberValue
+                  where:
+                    and:
+                    - eq:
+                        d.contentType: application/pdf
+                    - eq:
+                        a.key: invoiceAmount
+                    - eq:
+                        t.key: department
+                    - eq:
+                        t.value: sales
+      responses:
+        "200":
+          description: One page of rows or a complete count, aggregate or grouped result.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Allow-Methods:
+              $ref: '#/components/headers/AccessControlAllowMethods'
+            Access-Control-Allow-Headers:
+              $ref: '#/components/headers/AccessControlAllowHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchAnalyticsResponse'
+              examples:
+                documents:
+                  value:
+                    columns:
+                      contentType: UTF8
+                      documentCount: INT64
+                      totalBytes: DECIMAL
+                    groups:
+                    - keys:
+                        contentType: application/pdf
+                      aggregates:
+                        documentCount: "2"
+                        totalBytes: "12288"
+                    returnedCount: 1
+                attributes:
+                  value:
+                    columns:
+                      documentId: UTF8
+                      numberValue: FLOAT64
+                    rows:
+                    - id: attr-1
+                      values:
+                        documentId: D1
+                        numberValue: 1250.5
+                    returnedCount: 1
+                    hasMore: false
+                tags:
+                  value:
+                    count: "2"
+                total:
+                  value:
+                    columns:
+                      totalBytes: DECIMAL
+                    aggregates:
+                      totalBytes: "12288"
+                joined:
+                  value:
+                    columns:
+                      d.documentId: UTF8
+                      d.path: UTF8
+                      a.numberValue: FLOAT64
+                    rows:
+                    - id: doc-1
+                      joinedIds:
+                        a: attr-1
+                        t: tag-1
+                      values:
+                        d.documentId: D1
+                        d.path: invoice.pdf
+                        a.numberValue: 1250.5
+                    - id: doc-2
+                      joinedIds:
+                        a: attr-2
+                        t: tag-2
+                      values:
+                        d.documentId: D2
+                        d.path: receipt.pdf
+                        a.numberValue: 600
+                    returnedCount: 2
+                    hasMore: false
+        "400":
+          description: Invalid query, table, column, type, join or continuation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorsResponse'
+        "401":
+          description: Authentication required.
+        "403":
+          description: Missing permission, inaccessible data or a query whose access scope cannot be enforced.
+        "410":
+          description: Read deadline or continuation expired.
+        "413":
+          description: Request, result or sort key exceeds a configured limit.
+        "429":
+          description: Request or concurrency limit reached.
+        "500":
+          description: Internal error processing the query.
+        "503":
+          description: A referenced table is uninitialized, ingestion is impaired or storage is unavailable.
+        "504":
+          description: Gateway timeout.
+      security:
+      - ApiAuthorization: []
+      x-amazon-apigateway-integration:
+        $ref: '#/components/x-amazon-apigateway-integrations/exasiftLambdaApi200'
   /attributes:
     get:
       operationId: GetAttributes
@@ -5853,6 +6066,11 @@ paths:
                     roleTypes:
                     - name: READ
                       groups:
+                      - name: ANALYTICS
+                        label: Analytics
+                        permissions:
+                        - name: READ_ANALYTICS
+                          description: Query document metadata, attributes and tags with Exasift.
                       - name: DOCUMENTS
                         label: Documents
                         permissions:
@@ -10583,6 +10801,506 @@ components:
         reason:
           type: string
           description: Reason supplied when the delegation token was generated
+    AnalyticsTable:
+      type: string
+      enum:
+      - documents
+      - documentAttributes
+      - documentTags
+      description: |-
+        documents has one row per active document. Public UTF8 columns are siteId,
+        documentId, path, width, height, deepLinkPath, resourceType, insertedDate,
+        lastModifiedDate, deletedDate, checksum, checksumType, artifactId,
+        promotedArtifactId, artifactCategory, contentType, userId, version, versionKey,
+        s3version, belongsToDocumentId and metadata. The metadata column encodes the
+        DocumentMetadata array as JSON text. It does not support nested predicates.
+        contentLength is INT64 and hasArtifacts is BOOLEAN.
+
+        documentAttributes has one row per scalar value or key-only assignment.
+        UTF8 columns are documentId, key, valueType, stringValue and dateValue.
+        numberValue is FLOAT64 and booleanValue is BOOLEAN. Only STRING, NUMBER,
+        BOOLEAN, DATE and KEY_ONLY are indexed. Unused value columns are omitted
+        from the row's values object.
+        Complex attributes do not contribute to rows, counts or aggregates.
+
+        documentTags has one row per USERDEFINED or SYSTEMDEFINED assignment.
+        UTF8 columns are documentId, key, value and type. Composite tags are excluded.
+    SearchAnalyticsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - table
+      description: |-
+        Field and table names are case-sensitive. Omit optional properties instead of
+        sending null. Unknown and duplicate properties are rejected. Each matching
+        combination of joined rows contributes independently to counts and totals.
+      properties:
+        table:
+          $ref: '#/components/schemas/AnalyticsTable'
+        alias:
+          $ref: '#/components/schemas/AnalyticsAlias'
+        result:
+          type: string
+          enum:
+          - rows
+          - count
+          - aggregate
+          - groups
+          default: rows
+        select:
+          type: array
+          uniqueItems: true
+          description: |-
+            Public columns or alias.column references. Omit for all authorized columns.
+            An empty array returns only row identities. Count validates but ignores
+            the projection. Aggregate and grouped queries omit select.
+          items:
+            type: string
+            minLength: 1
+        joins:
+          type: array
+          maxItems: 8
+          description: Ordered joins within this site. Use a distinct alias for each table occurrence.
+          items:
+            $ref: '#/components/schemas/AnalyticsJoin'
+        where:
+          $ref: '#/components/schemas/AnalyticsFilter'
+        orderBy:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/AnalyticsSort'
+        offset:
+          $ref: '#/components/schemas/AnalyticsUnsignedInteger'
+        limit:
+          $ref: '#/components/schemas/AnalyticsUnsignedInteger'
+        page:
+          $ref: '#/components/schemas/AnalyticsPage'
+        aggregates:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/AnalyticsAggregate'
+        groupBy:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+        having:
+          $ref: '#/components/schemas/AnalyticsHaving'
+      not:
+        not:
+          anyOf:
+          - description: Rows with optional pagination, or a count without pagination.
+            not:
+              anyOf:
+              - required:
+                - aggregates
+              - required:
+                - groupBy
+              - required:
+                - having
+            anyOf:
+            - properties:
+                result:
+                  enum:
+                  - rows
+            - required:
+              - result
+              properties:
+                result:
+                  enum:
+                  - count
+              not:
+                required:
+                - page
+          - required:
+            - result
+            - aggregates
+            properties:
+              result:
+                enum:
+                - aggregate
+            not:
+              anyOf:
+              - required:
+                - page
+              - required:
+                - select
+              - required:
+                - groupBy
+              - required:
+                - having
+          - required:
+            - result
+            - aggregates
+            - groupBy
+            properties:
+              result:
+                enum:
+                - groups
+            not:
+              anyOf:
+              - required:
+                - page
+              - required:
+                - select
+    AnalyticsUnsignedInteger:
+      type: string
+      pattern: ^(0|[1-9][0-9]*)$
+      description: Decimal string from 0 to 9223372036854775807. Offset skips once and limit applies across pages.
+    AnalyticsAlias:
+      type: string
+      pattern: ^[^.]+$
+      maxLength: 255
+      description: Unique alias of up to 255 UTF-8 bytes. Defaults to the table name.
+    AnalyticsJoin:
+      type: object
+      additionalProperties: false
+      required:
+      - table
+      - type
+      - "on"
+      properties:
+        table:
+          $ref: '#/components/schemas/AnalyticsTable'
+        alias:
+          $ref: '#/components/schemas/AnalyticsAlias'
+        type:
+          type: string
+          enum:
+          - inner
+          - left
+        "on":
+          type: object
+          additionalProperties: false
+          required:
+          - left
+          - right
+          description: Equality between an existing left alias and the new right alias, on documentId only.
+          properties:
+            left:
+              type: string
+              pattern: ^[^.]+\.documentId$
+            right:
+              type: string
+              pattern: ^[^.]+\.documentId$
+    AnalyticsPage:
+      type: object
+      additionalProperties: false
+      description: Rows only. The response byte limit can reduce the number of rows returned.
+      properties:
+        size:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 100
+        continuationToken:
+          type: string
+          minLength: 1
+          maxLength: 16384
+          description: Opaque continuation from the previous response for this site, authorization scope and query.
+    AnalyticsSort:
+      type: object
+      additionalProperties: false
+      required:
+      - column
+      properties:
+        column:
+          type: string
+          minLength: 1
+          description: Source column, or a grouping key or aggregate alias for grouped results.
+        direction:
+          type: string
+          enum:
+          - asc
+          - desc
+          default: asc
+        nulls:
+          type: string
+          enum:
+          - first
+          - last
+          default: last
+    AnalyticsAggregate:
+      type: object
+      additionalProperties: false
+      required:
+      - op
+      - as
+      description: |-
+        Count without a column counts rows, otherwise it counts non-null values.
+        Other operations require a column and ignore nulls. Sum and avg require
+        a numeric column. INT64 sums and averages return DECIMAL strings.
+      properties:
+        op:
+          type: string
+          enum:
+          - count
+          - sum
+          - avg
+          - min
+          - max
+        as:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Unique output label up to 255 UTF-8 bytes.
+        column:
+          type: string
+          minLength: 1
+      not:
+        not:
+          anyOf:
+          - properties:
+              op:
+                enum:
+                - count
+          - required:
+            - column
+    AnalyticsOperand:
+      description: |-
+        Match the column type. Use strings for UTF8, INT64, Base64 BINARY and exact
+        DECIMAL values, JSON numbers for finite FLOAT64 and booleans for BOOLEAN.
+        Non-finite FLOAT64 values use the strings NaN, Infinity and -Infinity.
+      oneOf:
+      - type: string
+      - type: number
+        format: double
+      - type: boolean
+    AnalyticsComparison:
+      type: object
+      minProperties: 1
+      maxProperties: 1
+      description: One column or alias.column reference mapped to its comparison value.
+      additionalProperties:
+        $ref: '#/components/schemas/AnalyticsOperand'
+    AnalyticsMembership:
+      type: object
+      minProperties: 1
+      maxProperties: 1
+      additionalProperties:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/components/schemas/AnalyticsOperand'
+    AnalyticsFilter:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      description: |-
+        Use one operator per node. Ranges require numeric columns. begins_with accepts
+        UTF8. Both neq and not_in exclude null values. Use explicit null tests.
+      properties:
+        eq:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        neq:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        gt:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        gte:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        lt:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        lte:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        begins_with:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        in:
+          $ref: '#/components/schemas/AnalyticsMembership'
+        not_in:
+          $ref: '#/components/schemas/AnalyticsMembership'
+        is_null:
+          type: string
+          minLength: 1
+        is_not_null:
+          type: string
+          minLength: 1
+        and:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AnalyticsFilter'
+        or:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AnalyticsFilter'
+    AnalyticsHaving:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      description: |-
+        Filter grouping keys and named aggregate results after aggregation. Each node
+        has one operator. Combine comparisons using 'and' or 'or'.
+      properties:
+        eq:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        neq:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        gt:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        gte:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        lt:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        lte:
+          $ref: '#/components/schemas/AnalyticsComparison'
+        is_null:
+          type: string
+          minLength: 1
+        is_not_null:
+          type: string
+          minLength: 1
+        and:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AnalyticsHaving'
+        or:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AnalyticsHaving'
+    AnalyticsValues:
+      type: object
+      description: |-
+        Maps output labels to non-null scalar values. Decode each value using columns.
+        INT64 and DECIMAL are strings. Omit null-valued properties from row values,
+        group keys and aggregates, including unmatched columns of a left join.
+        Preserve false, zero and empty strings. A required map with no non-null values
+        is returned as an empty object.
+      additionalProperties:
+        oneOf:
+        - type: string
+        - type: number
+          format: double
+        - type: boolean
+    AnalyticsRow:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - values
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: Opaque primary row identifier. Select documentId to reference a FormKiQ document.
+        joinedIds:
+          type: object
+          minProperties: 1
+          description: Matched secondary aliases and their opaque row identifiers.
+          additionalProperties:
+            type: string
+            minLength: 1
+            maxLength: 256
+        values:
+          $ref: '#/components/schemas/AnalyticsValues'
+    AnalyticsGroup:
+      type: object
+      additionalProperties: false
+      required:
+      - keys
+      - aggregates
+      properties:
+        keys:
+          $ref: '#/components/schemas/AnalyticsValues'
+        aggregates:
+          $ref: '#/components/schemas/AnalyticsValues'
+    SearchAnalyticsResponse:
+      type: object
+      additionalProperties: false
+      description: |-
+        Exactly one result shape is returned. Count is a decimal string. Only row
+        results include hasMore and only non-final pages include continuationToken.
+      properties:
+        columns:
+          type: object
+          description: |-
+            Includes every output label and type, even when its value is omitted
+            from every result. DECIMAL is available only for aggregate results.
+          additionalProperties:
+            type: string
+            enum:
+            - BOOLEAN
+            - INT64
+            - FLOAT64
+            - UTF8
+            - BINARY
+            - DECIMAL
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsRow'
+        returnedCount:
+          type: integer
+          minimum: 0
+          description: Number of rows in this page or groups returned.
+        hasMore:
+          type: boolean
+        continuationToken:
+          type: string
+          minLength: 1
+        count:
+          $ref: '#/components/schemas/AnalyticsUnsignedInteger'
+        aggregates:
+          $ref: '#/components/schemas/AnalyticsValues'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsGroup'
+      not:
+        not:
+          anyOf:
+          - required:
+            - columns
+            - rows
+            - returnedCount
+            - hasMore
+            oneOf:
+            - properties:
+                hasMore:
+                  not:
+                    enum:
+                    - false
+              required:
+              - continuationToken
+            - properties:
+                hasMore:
+                  not:
+                    enum:
+                    - true
+              not:
+                required:
+                - continuationToken
+            not:
+              anyOf:
+              - required:
+                - count
+              - required:
+                - aggregates
+              - required:
+                - groups
+          - required:
+            - count
+            maxProperties: 1
+          - required:
+            - columns
+            - aggregates
+            maxProperties: 2
+          - required:
+            - columns
+            - groups
+            - returnedCount
+            maxProperties: 3
     GetAttributesResponse:
       type: object
       properties:
@@ -15554,6 +16272,7 @@ components:
       description: Permission group identifier
       enum:
       - ACCESS_CONTROL
+      - ANALYTICS
       - ATTRIBUTES
       - DOCUMENT_ACTIONS
       - DOCUMENT_ATTRIBUTES
@@ -15591,6 +16310,7 @@ components:
         Generic entity grants do not grant access to these two preset types.
       enum:
       - GOVERN_ACCESS_CONTROL
+      - READ_ANALYTICS
       - READ_ATTRIBUTES
       - WRITE_ATTRIBUTES
       - DELETE_ATTRIBUTES
@@ -15672,6 +16392,7 @@ components:
       - WRITE
       - GOVERN
       - GOVERN_ACCESS_CONTROL
+      - READ_ANALYTICS
       - READ_ATTRIBUTES
       - WRITE_ATTRIBUTES
       - DELETE_ATTRIBUTES
@@ -19388,6 +20109,20 @@ components:
       type: aws_proxy
       payloadFormatVersion: "1.0"
     esignatureLambdaApi200:
+      uri:
+        Fn::Sub: arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${DocumentsApiRequestsArn}/invocations
+      responses:
+        default:
+          statusCode: "200"
+          responseParameters:
+            method.response.header.Access-Control-Allow-Methods: '''*'''
+            method.response.header.Access-Control-Allow-Headers: '''Content-Type,X-Amz-Date,Authorization,X-Api-Key,x-formkiq-delegation-token'''
+            method.response.header.Access-Control-Allow-Origin: '''*'''
+      passthroughBehavior: when_no_templates
+      httpMethod: POST
+      type: aws_proxy
+      payloadFormatVersion: "1.0"
+    exasiftLambdaApi200:
       uri:
         Fn::Sub: arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${DocumentsApiRequestsArn}/invocations
       responses:

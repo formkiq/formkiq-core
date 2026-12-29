@@ -386,6 +386,24 @@ class RestApiRequestHandlerEventInterceptorTest {
     }
   }
 
+  /**
+   * Keep delegation credentials out of debug logs without altering the original request.
+   *
+   * @throws IOException if request processing fails
+   */
+  @Test
+  void handleRequestRedactsDelegationHeader() throws IOException {
+    // given
+    var headers = Map.of("X-FormKiQ-Delegation-Token", "sample-delegation-value");
+
+    // when
+    var logger = logRequestBody("{}", false, headers);
+
+    // then
+    assertFalse(logger.containsString("sample-delegation-value"));
+    assertTrue(logger.containsString("\"X-FormKiQ-Delegation-Token\":\"****\""));
+  }
+
   @Test
   void handleRequestRedactsMalformedBodiesWithoutChangingRequest() throws IOException {
     for (boolean base64 : List.of(false, true)) {
@@ -393,6 +411,34 @@ class RestApiRequestHandlerEventInterceptorTest {
       assertFalse(logger.containsString("malformed-private-body"));
       assertTrue(
           logger.containsString(base64 ? "body=\"[INVALID BASE64 BODY]\"" : "body=[REDACTED]"));
+    }
+  }
+
+  /**
+   * Nested query filters and page tokens are redacted in DEBUG logs for plain and encoded bodies.
+   *
+   * @throws IOException if the request cannot be processed
+   */
+  @Test
+  void handleRequestRedactsQueryValues() throws IOException {
+    // given
+    String body = """
+        {"table":"documents","where":{"eq":{"path":"sample-filter"}},
+         "having":{"eq":{"name":"sample-group"}},"page":{"continuationToken":"sample-token"}}
+        """;
+    for (boolean base64 : List.of(false, true)) {
+      String requestBody =
+          base64 ? Base64.getEncoder().encodeToString(body.getBytes(StandardCharsets.UTF_8)) : body;
+
+      // when
+      LoggerRecorder logger = logRequestBody(requestBody, base64, null);
+
+      // then
+      assertTrue(logger.containsString("documents"));
+      assertFalse(logger.containsString("sample-token"));
+      assertFalse(logger.containsString("sample-filter"));
+      assertFalse(logger.containsString("sample-group"));
+      assertFalse(logger.containsString(requestBody));
     }
   }
 
