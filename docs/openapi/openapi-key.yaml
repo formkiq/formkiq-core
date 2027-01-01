@@ -250,27 +250,17 @@ paths:
       operationId: SearchAnalytics
       summary: Query documents, attributes and tags
       description: |-
-        Requires the Exasift module and the READ_ANALYTICS permission for this site.
-        The READ umbrella grant includes READ_ANALYTICS automatically. READ_DOCUMENTS
-        alone is insufficient. Existing site, document and field restrictions apply
-        to every table, including filters, counts and joins.
-        The service rejects queries whose access restrictions cannot be enforced.
-
-        Search the latest committed stream data for one site. The index can lag writes.
-        Historical documents and assignments predating stream coverage may be absent.
-        Counts and totals describe indexed rows only. Deleted and inaccessible documents
-        and their assignments are excluded. Use documentId to identify a FormKiQ document.
-
-        Send an Exasift v2 query with logical table names. FormKiQ resolves the database
-        from siteId. Physical table names, database IDs and internal read views are unavailable.
-        Only rows paginate. To resume, repeat the query with page.continuationToken and
-        optionally change page.size. Authorization is checked again on each request.
-        Each page uses current committed data, so edits can change later pages.
+        Search and aggregate indexed data for a site. Requires Exasift and READ_ANALYTICS.
+        FormKiQ enforces site, document and field restrictions on every request.
+        For rows, use limit for page size (default 10) and next to resume the same query and site.
+        The request body limit caps total rows across pages.
       x-formkiq-required-permission: READ_ANALYTICS
       tags:
       - Analytics
       parameters:
       - $ref: '#/components/parameters/siteIdParam'
+      - $ref: '#/components/parameters/limitParam'
+      - $ref: '#/components/parameters/nextParam'
       requestBody:
         required: true
         content:
@@ -304,8 +294,6 @@ paths:
                         key: invoiceAmount
                     - gt:
                         numberValue: 1000
-                  page:
-                    size: 25
               tags:
                 summary: Count sales department tag assignments
                 value:
@@ -397,7 +385,7 @@ paths:
                         documentId: D1
                         numberValue: 1250.5
                     returnedCount: 1
-                    hasMore: false
+                    next: example-token
                 tags:
                   value:
                     count: "2"
@@ -431,7 +419,6 @@ paths:
                         d.path: receipt.pdf
                         a.numberValue: 600
                     returnedCount: 2
-                    hasMore: false
         "400":
           description: Invalid query, table, column, type, join or continuation.
           content:
@@ -10874,8 +10861,6 @@ components:
           $ref: '#/components/schemas/AnalyticsUnsignedInteger'
         limit:
           $ref: '#/components/schemas/AnalyticsUnsignedInteger'
-        page:
-          $ref: '#/components/schemas/AnalyticsPage'
         aggregates:
           type: array
           minItems: 1
@@ -10895,7 +10880,11 @@ components:
       not:
         not:
           anyOf:
-          - description: Rows with optional pagination, or a count without pagination.
+          - properties:
+              result:
+                enum:
+                - rows
+                - count
             not:
               anyOf:
               - required:
@@ -10904,20 +10893,6 @@ components:
                 - groupBy
               - required:
                 - having
-            anyOf:
-            - properties:
-                result:
-                  enum:
-                  - rows
-            - required:
-              - result
-              properties:
-                result:
-                  enum:
-                  - count
-              not:
-                required:
-                - page
           - required:
             - result
             - aggregates
@@ -10927,8 +10902,6 @@ components:
                 - aggregate
             not:
               anyOf:
-              - required:
-                - page
               - required:
                 - select
               - required:
@@ -10944,11 +10917,8 @@ components:
                 enum:
                 - groups
             not:
-              anyOf:
-              - required:
-                - page
-              - required:
-                - select
+              required:
+              - select
     AnalyticsUnsignedInteger:
       type: string
       pattern: ^(0|[1-9][0-9]*)$
@@ -10989,21 +10959,6 @@ components:
             right:
               type: string
               pattern: ^[^.]+\.documentId$
-    AnalyticsPage:
-      type: object
-      additionalProperties: false
-      description: Rows only. The response byte limit can reduce the number of rows returned.
-      properties:
-        size:
-          type: integer
-          minimum: 1
-          maximum: 1000
-          default: 100
-        continuationToken:
-          type: string
-          minLength: 1
-          maxLength: 16384
-          description: Opaque continuation from the previous response for this site, authorization scope and query.
     AnalyticsSort:
       type: object
       additionalProperties: false
@@ -11218,9 +11173,7 @@ components:
     SearchAnalyticsResponse:
       type: object
       additionalProperties: false
-      description: |-
-        Exactly one result shape is returned. Count is a decimal string. Only row
-        results include hasMore and only non-final pages include continuationToken.
+      description: Returns rows, a decimal count string, aggregates or groups.
       properties:
         columns:
           type: object
@@ -11244,11 +11197,10 @@ components:
           type: integer
           minimum: 0
           description: Number of rows in this page or groups returned.
-        hasMore:
-          type: boolean
-        continuationToken:
+        next:
           type: string
           minLength: 1
+          description: Sensitive token returned only when more rows are available. Avoid logging it.
         count:
           $ref: '#/components/schemas/AnalyticsUnsignedInteger'
         aggregates:
@@ -11264,23 +11216,6 @@ components:
             - columns
             - rows
             - returnedCount
-            - hasMore
-            oneOf:
-            - properties:
-                hasMore:
-                  not:
-                    enum:
-                    - false
-              required:
-              - continuationToken
-            - properties:
-                hasMore:
-                  not:
-                    enum:
-                    - true
-              not:
-                required:
-                - continuationToken
             not:
               anyOf:
               - required:

@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -73,6 +74,16 @@ public abstract class AbstractRestApiRequestHandler
   private static final List<String> SENSITIVE_REQUEST_BODY_FIELDS = List.of("PDFBytes",
       "documentBase64", "access_token", "refresh_token", "continuationToken", "where", "having");
 
+  private static Map<String, String> queryForLogging(final ApiGatewayRequestEvent event) {
+    var query = event.getQueryStringParameters();
+    if (query == null || !query.containsKey("next")) {
+      return query;
+    }
+    var copy = new HashMap<>(query);
+    copy.put("next", "****");
+    return copy;
+  }
+
   private static void resetThreadLocal() {
     ApiAuthorization.logout();
     UserActivityContext.clear();
@@ -101,7 +112,7 @@ public abstract class AbstractRestApiRequestHandler
         .clientIp((String) identity.get("sourceIp"))
         .userId(authorization != null ? authorization.getUsername() : "Unknown")
         .http(event.getHttpMethod(), rc.getProtocol(), event.getResource(),
-            event.getPathParameters(), event.getQueryStringParameters())
+            event.getPathParameters(), queryForLogging(event))
         .resp(response.statusCode(), responseBody).userAgent(userAgent).build();
   }
 
@@ -339,12 +350,13 @@ public abstract class AbstractRestApiRequestHandler
     if (logger.isLogged(LogLevel.DEBUG)) {
       ApiGatewayRequestEvent event = this.gson.fromJson(str, ApiGatewayRequestEvent.class);
       if (event != null && !isEmpty(event)) {
-        String body = getRequestBodyForLogging(event);
+        final String body = getRequestBodyForLogging(event);
         if (event.getHeaders() != null) {
           event.getHeaders()
               .replaceAll((key, value) -> isSensitiveRequestHeader(key) ? "****" : value);
         }
         // Only modify the logging copy; the original body is needed for signature verification.
+        event.setQueryStringParameters(queryForLogging(event));
         event.setBody(null);
         logger
             .debug(LogMessageBuilder.title("API request").propertyJson("event", gson.toJson(event))

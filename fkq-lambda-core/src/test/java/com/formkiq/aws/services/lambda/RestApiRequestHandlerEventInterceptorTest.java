@@ -73,7 +73,7 @@ class RestApiRequestHandlerEventInterceptorTest {
 
     @Override
     public void beforeBuildAuthorization(final ApiGatewayRequestEvent event) {
-      event.setQueryStringParameters(Map.of("siteId", "finance"));
+      event.addQueryParameter("siteId", "finance");
     }
   }
 
@@ -435,6 +435,8 @@ class RestApiRequestHandlerEventInterceptorTest {
 
       // then
       assertTrue(logger.containsString("documents"));
+      assertFalse(logger.containsString("private-cursor"));
+      assertTrue(logger.containsString("limit"));
       assertFalse(logger.containsString("sample-token"));
       assertFalse(logger.containsString("sample-filter"));
       assertFalse(logger.containsString("sample-group"));
@@ -504,6 +506,7 @@ class RestApiRequestHandlerEventInterceptorTest {
           @Override
           public ApiRequestHandlerResponse post(final ApiGatewayRequestEvent request,
               final ApiAuthorization authorization, final AwsServiceCache awsServices) {
+            assertEquals("private-cursor", request.getQueryStringParameter("next"));
             assertEquals(body, request.getBody());
             assertEquals(base64, request.getIsBase64Encoded());
             assertEquals(headers, request.getHeaders());
@@ -514,6 +517,7 @@ class RestApiRequestHandlerEventInterceptorTest {
     event.setPath("/esignature/docusign/events");
     event.setHttpMethod("POST");
     event.setHeaders(headers);
+    event.setQueryStringParameters(Map.of("next", "private-cursor", "limit", "25"));
     event.setBody(body);
     event.setIsBase64Encoded(base64);
     ByteArrayOutputStream output = new ByteArrayOutputStream();

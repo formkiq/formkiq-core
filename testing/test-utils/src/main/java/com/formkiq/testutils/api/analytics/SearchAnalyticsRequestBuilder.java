@@ -38,10 +38,17 @@ public class SearchAnalyticsRequestBuilder implements HttpRequestBuilder<SearchA
   /** Analytics query to submit. */
   private SearchAnalyticsRequest body;
 
+  /** Maximum rows per page. */
+  private String limit;
+
+  /** Next page token. */
+  private String next;
+
   @Override
   public ApiHttpResponse<SearchAnalyticsResponse> submit(final ApiClient apiClient,
       final String siteId) {
-    return executeApiCall(() -> new AnalyticsApi(apiClient).searchAnalytics(this.body, siteId));
+    return executeApiCall(
+        () -> new AnalyticsApi(apiClient).searchAnalytics(body, siteId, limit, next));
   }
 
   /**
@@ -52,6 +59,28 @@ public class SearchAnalyticsRequestBuilder implements HttpRequestBuilder<SearchA
    */
   public SearchAnalyticsRequestBuilder withBody(final SearchAnalyticsRequest value) {
     this.body = value;
+    return this;
+  }
+
+  /**
+   * Set the page size.
+   *
+   * @param value limit query parameter
+   * @return this builder
+   */
+  public SearchAnalyticsRequestBuilder withLimit(final String value) {
+    this.limit = value;
+    return this;
+  }
+
+  /**
+   * Set the next page token.
+   *
+   * @param value next query parameter
+   * @return this builder
+   */
+  public SearchAnalyticsRequestBuilder withNext(final String value) {
+    this.next = value;
     return this;
   }
 }
