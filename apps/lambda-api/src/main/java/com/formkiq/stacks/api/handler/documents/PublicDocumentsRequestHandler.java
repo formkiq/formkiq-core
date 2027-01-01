@@ -84,4 +84,9 @@ public class PublicDocumentsRequestHandler
 
     return this.handler.post(event, authorization, awsservice);
   }
+
+  @Override
+  public boolean supportsDelegation() {
+    return false;
+  }
 }

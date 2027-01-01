@@ -24,7 +24,6 @@
 package com.formkiq.testutils.aws;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -61,6 +60,11 @@ public class ApiHttpRequest {
     Map<String, Object> authorizer = new HashMap<>();
     authorizer.put("claims", new HashMap<>());
     this.requestContext.put("authorizer", authorizer);
+  }
+
+  public ApiHttpRequest authorizationClaims(final Map<String, Object> claims) {
+    getClaims().putAll(claims);
+    return this;
   }
 
   /**
@@ -213,11 +217,6 @@ public class ApiHttpRequest {
     return this;
   }
 
-  public ApiHttpRequest permissions(final Map<String, List<String>> permissions) {
-    getClaims().put("permissionsMap", permissions);
-    return this;
-  }
-
   /**
    * Get Query Parameters.
    * 
@@ -264,11 +263,6 @@ public class ApiHttpRequest {
    */
   public ApiHttpRequest resource(final String httpResource) {
     this.resource = httpResource;
-    return this;
-  }
-
-  public ApiHttpRequest roleSiteMap(final Map<String, String> roleSiteMap) {
-    getClaims().put("roleSiteMap", roleSiteMap);
     return this;
   }
 

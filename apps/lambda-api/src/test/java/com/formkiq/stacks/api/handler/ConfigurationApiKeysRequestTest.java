@@ -28,7 +28,7 @@ import java.util.Set;
 
 import com.formkiq.aws.dynamodb.ApiPermissionRole;
 import com.formkiq.client.model.ApiPermissionRoleType;
-import com.formkiq.testutils.api.SetBearerPermissionMap;
+import com.formkiq.testutils.api.SetBearerSitePermissions;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import static com.formkiq.aws.dynamodb.SiteIdKeyGenerator.DEFAULT_SITE_ID;
@@ -448,7 +448,7 @@ public class ConfigurationApiKeysRequestTest extends AbstractApiClientRequestTes
   public void testSystemManagementCreateKey() throws ApiException {
     // given
     String siteId = ID.uuid();
-    new SetBearerPermissionMap().apply(client, List.of("manager"),
+    new SetBearerSitePermissions().apply(client, List.of("manager"),
         Map.of(siteId, List.of("WRITE_SYSTEM_MANAGEMENT", "READ_SYSTEM_MANAGEMENT")), Map.of());
     AddApiKeyRequest request =
         new AddApiKeyRequest().name("scoped").roleType(ApiPermissionRoleType.READ);

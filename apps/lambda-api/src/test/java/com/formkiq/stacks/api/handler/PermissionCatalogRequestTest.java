@@ -41,7 +41,7 @@ import com.formkiq.client.model.ApiPermissionRoleType;
 import com.formkiq.client.model.PermissionCatalogGroup;
 import com.formkiq.client.model.PermissionCatalogPermission;
 import com.formkiq.client.model.PermissionCatalogRoleType;
-import com.formkiq.testutils.api.SetBearerPermissionMap;
+import com.formkiq.testutils.api.SetBearerSitePermissions;
 import com.formkiq.testutils.api.systemmanagement.GetPermissionCatalogRequestBuilder;
 import org.junit.jupiter.api.Test;
 
@@ -125,7 +125,7 @@ public class PermissionCatalogRequestTest extends AbstractApiClientRequestTest {
   @Test
   public void testGetPermissionCatalogWithMultipleSites() throws ApiException {
     // given
-    new SetBearerPermissionMap().apply(client, List.of("first", "second"),
+    new SetBearerSitePermissions().apply(client, List.of("first", "second"),
         Map.of("first", List.of("READ_DOCUMENT_ATTRIBUTES"), "second", List.of("READ_DOCUMENTS")),
         Map.of());
     var request = new GetPermissionCatalogRequestBuilder();
@@ -144,7 +144,7 @@ public class PermissionCatalogRequestTest extends AbstractApiClientRequestTest {
   @Test
   public void testGetPermissionCatalogWithoutSitePermissions() throws ApiException {
     // given
-    new SetBearerPermissionMap().apply(client, List.of(), Map.of(), Map.of());
+    new SetBearerSitePermissions().apply(client, List.of(), Map.of(), Map.of());
     var request = new GetPermissionCatalogRequestBuilder();
 
     // when

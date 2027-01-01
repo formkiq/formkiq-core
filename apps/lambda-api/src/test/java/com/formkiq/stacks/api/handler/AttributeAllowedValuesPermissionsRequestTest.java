@@ -36,7 +36,7 @@ import com.formkiq.client.model.AddClassification;
 import com.formkiq.client.model.AddClassificationRequest;
 import com.formkiq.client.model.SetSchemaAttributes;
 import com.formkiq.client.model.SetSitesSchemaRequest;
-import com.formkiq.testutils.api.SetBearerPermissionMap;
+import com.formkiq.testutils.api.SetBearerSitePermissions;
 import com.formkiq.testutils.api.attributes.AddAttributeRequestBuilder;
 import com.formkiq.testutils.api.attributes.GetAttributeAllowedValuesRequestBuilder;
 import com.formkiq.testutils.api.schemas.AddClassificationRequestBuilder;
@@ -70,8 +70,8 @@ public class AttributeAllowedValuesPermissionsRequestTest extends AbstractApiCli
   }
 
   private void setPermission(final String siteId, final String permission) {
-    new SetBearerPermissionMap().apply(client, List.of(siteId), Map.of(siteId, List.of(permission)),
-        Map.of());
+    new SetBearerSitePermissions().apply(client, List.of(siteId),
+        Map.of(siteId, List.of(permission)), Map.of());
   }
 
   /** Permission coverage for GET /attributes/{key}/allowedValues. */

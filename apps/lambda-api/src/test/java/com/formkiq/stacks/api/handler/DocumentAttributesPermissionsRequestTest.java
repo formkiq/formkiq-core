@@ -39,7 +39,7 @@ import com.formkiq.client.invoker.ApiException;
 import com.formkiq.client.model.DocumentAttribute;
 import com.formkiq.client.model.NumberingSequenceReset;
 import com.formkiq.client.model.SetNumberingSequenceRequest;
-import com.formkiq.testutils.api.SetBearerPermissionMap;
+import com.formkiq.testutils.api.SetBearerSitePermissions;
 import com.formkiq.testutils.api.attributes.AddAttributeRequestBuilder;
 import com.formkiq.testutils.api.documents.AddDocumentAttributeRequestBuilder;
 import com.formkiq.testutils.api.documents.AddDocumentRequestBuilder;
@@ -70,7 +70,7 @@ class DocumentAttributesPermissionsRequestTest extends AbstractApiClientRequestT
   }
 
   private void setPermission(final String siteId, final ApiPermission permission) {
-    new SetBearerPermissionMap().apply(this.client, List.of(siteId),
+    new SetBearerSitePermissions().apply(this.client, List.of(siteId),
         Map.of(siteId, List.of(permission.name())), Map.of());
   }
 

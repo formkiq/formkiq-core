@@ -39,6 +39,9 @@ import software.amazon.awssdk.utils.StringUtils;
 @Reflectable
 public class ApiGatewayRequestEvent {
 
+  /** Header carrying a delegation token alongside the caller's authentication. */
+  public static final String DELEGATION_TOKEN_HEADER = "x-formkiq-delegation-token";
+
   /** Request Resource. */
   private String resource;
 

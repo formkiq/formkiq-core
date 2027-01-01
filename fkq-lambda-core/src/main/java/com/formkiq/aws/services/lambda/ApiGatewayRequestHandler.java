@@ -310,4 +310,13 @@ public interface ApiGatewayRequestHandler {
     throw new NotFoundException(
         event.getHttpMethod() + " for " + event.getResource() + " not found");
   }
+
+  /**
+   * Whether this handler accepts requests carrying a delegation token.
+   *
+   * @return true unless the handler opts out of delegation
+   */
+  default boolean supportsDelegation() {
+    return true;
+  }
 }

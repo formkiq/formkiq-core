@@ -49,6 +49,7 @@ import com.formkiq.client.model.GetExaminePdfUrlResponse;
 import com.formkiq.testutils.aws.DynamoDbExtension;
 import com.formkiq.testutils.aws.FormKiqApiExtension;
 import com.formkiq.testutils.api.JwtTokenEncoder;
+import com.formkiq.testutils.api.documents.GetExaminePdfUrlRequestBuilder;
 import com.formkiq.testutils.aws.LambdaContextRecorder;
 import com.formkiq.testutils.aws.FlociExtension;
 
@@ -69,6 +70,22 @@ class RequestHandlerTest {
 
   /** {@link ExamineObjectsApi}. */
   private final ExamineObjectsApi examineApi = new ExamineObjectsApi(this.apiClient);
+
+  @Test
+  void rejectsUnsupportedDelegationBeforePresigning() {
+    // given
+    var client = new ApiClient().setBasePath(server.getBasePath());
+    client.addDefaultHeader("Authorization",
+        JwtTokenEncoder.encodeCognito(new String[] {DEFAULT_SITE_ID}, "caller"));
+    client.addDefaultHeader("x-formkiq-delegation-token", "unsupported");
+
+    // when
+    var result = new GetExaminePdfUrlRequestBuilder().submit(client, DEFAULT_SITE_ID);
+
+    // then
+    assertTrue(result.isError(), "Unsupported delegation must not return an upload URL");
+    assertEquals(401, result.exception().getCode());
+  }
 
   /**
    * Set BearerToken.

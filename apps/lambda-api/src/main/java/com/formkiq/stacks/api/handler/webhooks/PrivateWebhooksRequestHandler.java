@@ -46,4 +46,9 @@ public class PrivateWebhooksRequestHandler extends PublicWebhooksRequestHandler 
   protected boolean isSupportPrivate() {
     return true;
   }
+
+  @Override
+  public boolean supportsDelegation() {
+    return true;
+  }
 }

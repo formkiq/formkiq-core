@@ -89,9 +89,6 @@ public class HttpRequestToApiHttpRequest implements Function<HttpRequest, ApiHtt
     boolean sigv4 = isSigV4(headers);
     String group = getGroup(sigv4, httpRequest, decoder);
     String samlGroups = getSamlGroups(decoder);
-    Map<String, List<String>> permissions = !sigv4 ? getPermissions(decoder) : null;
-    Map<String, String> roleSiteMap = !sigv4 ? getRoleSiteMap(decoder) : null;
-
     Map<String, String> httpHeaders = httpRequest.getHeaders().getEntries().stream().collect(
         Collectors.toMap(h -> h.getName().getValue(), h -> h.getValues().get(0).getValue()));
 
@@ -99,7 +96,9 @@ public class HttpRequestToApiHttpRequest implements Function<HttpRequest, ApiHtt
         .resource(resource).path(path).pathParameters(pathParameters)
         .queryParameters(queryParameters).user(getUsername(decoder))
         .customEmail(getCustomEmail(decoder)).group(group).samlGroups(samlGroups)
-        .permissions(permissions).roleSiteMap(roleSiteMap).body(body);
+        .authorizationClaims(
+            !sigv4 && decoder != null ? decoder.getAuthorizationClaims() : Map.of())
+        .body(body);
   }
 
   /**
@@ -199,19 +198,11 @@ public class HttpRequestToApiHttpRequest implements Function<HttpRequest, ApiHtt
       String siteId = httpRequest.getFirstQueryStringParameter("siteId");
       siteId = !isEmpty(siteId) ? siteId : "default";
       groups = String.join(" ", List.of("Admins", siteId));
-    } else if (decoder != null) {
+    } else if (decoder != null && decoder.getGroups() != null) {
       groups = String.join(" ", decoder.getGroups());
     }
 
     return groups;
-  }
-
-  private Map<String, List<String>> getPermissions(final JwtTokenDecoder decoder) {
-    return decoder != null ? decoder.getPermissions() : Map.of();
-  }
-
-  private Map<String, String> getRoleSiteMap(final JwtTokenDecoder decoder) {
-    return decoder != null ? decoder.getRoleSiteMap() : Map.of();
   }
 
   private String getSamlGroups(final JwtTokenDecoder decoder) {

@@ -37,7 +37,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -205,51 +204,35 @@ public class ApiAuthorizationBuilder {
       return compact;
     }
     Map<String, Object> claims = getAuthorizerClaimsOrSitesClaims(event);
-    Map<String, List<String>> permissionsMap = getPermissionsMap(event);
-
     Collection<SiteApiPermissionRole> siteApiPermissionRoles = new ArrayList<>();
+    for (String group : groups) {
 
-    if (permissionsMap != null) {
+      String siteId = group;
+      ApiPermissionRole permissionRole;
 
-      permissionsMap.forEach((group, perms) -> {
-        List<ApiPermission> permissions = perms.stream()
-            .map(ApiAuthorizationBuilder::toApiPermission).filter(Objects::nonNull).toList();
-        var permissionRole = ApiPermissionRole.builder(ApiPermissionRoleType.CUSTOM)
-            .permissions(permissions).build();
-        siteApiPermissionRoles.add(new SiteApiPermissionRole(group, permissionRole));
-      });
+      if (!COGNITO_ADMIN_GROUP.equalsIgnoreCase(group)) {
 
-    } else {
+        var permissionRoleType = ApiPermissionRoleType.fromSuffix(group);
+        if (permissionRoleType.isPresent()) {
+          var type = permissionRoleType.get();
+          siteId = group.substring(0, group.length() - type.name().length() - 1);
+          permissionRole = ApiPermissionRole.builder(type).build();
+        } else if (admin) {
+          permissionRole = ApiPermissionRole.builder(ApiPermissionRoleType.ADMIN).build();
+        } else if (claims.containsKey("permissions")) {
 
-      for (String group : groups) {
+          String[] list = claims.get("permissions").toString().split(",");
+          var permissions =
+              Arrays.stream(list).map(ApiAuthorizationBuilder::toApiPermission).toList();
+          permissionRole = ApiPermissionRole.builder(ApiPermissionRoleType.CUSTOM)
+              .permissions(permissions).build();
 
-        String siteId = group;
-        ApiPermissionRole permissionRole;
-
-        if (!COGNITO_ADMIN_GROUP.equalsIgnoreCase(group)) {
-
-          var permissionRoleType = ApiPermissionRoleType.fromSuffix(group);
-          if (permissionRoleType.isPresent()) {
-            var type = permissionRoleType.get();
-            siteId = group.substring(0, group.length() - type.name().length() - 1);
-            permissionRole = ApiPermissionRole.builder(type).build();
-          } else if (admin) {
-            permissionRole = ApiPermissionRole.builder(ApiPermissionRoleType.ADMIN).build();
-          } else if (claims.containsKey("permissions")) {
-
-            String[] list = claims.get("permissions").toString().split(",");
-            var permissions =
-                Arrays.stream(list).map(ApiAuthorizationBuilder::toApiPermission).toList();
-            permissionRole = ApiPermissionRole.builder(ApiPermissionRoleType.CUSTOM)
-                .permissions(permissions).build();
-
-          } else {
-            permissionRole = ApiPermissionRole.builder(ApiPermissionRoleType.WRITE).build();
-          }
-
-          var siteApiPermissionRole = new SiteApiPermissionRole(siteId, permissionRole);
-          siteApiPermissionRoles.add(siteApiPermissionRole);
+        } else {
+          permissionRole = ApiPermissionRole.builder(ApiPermissionRoleType.WRITE).build();
         }
+
+        var siteApiPermissionRole = new SiteApiPermissionRole(siteId, permissionRole);
+        siteApiPermissionRoles.add(siteApiPermissionRole);
       }
     }
 
@@ -264,12 +247,6 @@ public class ApiAuthorizationBuilder {
     if (compact != null) {
       return compact.roles().size() == 1 ? compact.roles().iterator().next().siteId() : null;
     }
-    Map<String, List<String>> permissionsMap = getPermissionsMap(event);
-
-    if (permissionsMap != null) {
-      return permissionsMap.size() == 1 ? permissionsMap.keySet().iterator().next() : null;
-    }
-
     Collection<String> filteredGroups =
         groups.stream().filter(group -> !group.equalsIgnoreCase(COGNITO_ADMIN_GROUP))
             .map(group -> ApiPermissionRoleType.fromSuffix(group)
@@ -416,17 +393,6 @@ public class ApiAuthorizationBuilder {
     return event != null && !isEmpty(event.getPath()) ? event.getPath() : "";
   }
 
-  private Map<String, List<String>> getPermissionsMap(final ApiGatewayRequestEvent event) {
-    Map<String, Object> claims = getAuthorizerClaimsOrSitesClaims(event);
-
-    Map<String, List<String>> map = null;
-    if (claims.containsKey("permissionsMap")) {
-      map = (Map<String, List<String>>) claims.get("permissionsMap");
-    }
-
-    return map;
-  }
-
   private String getResource(final ApiGatewayRequestEvent event) {
     return event != null && !isEmpty(event.getResource()) ? event.getResource() : "";
   }
@@ -483,6 +449,9 @@ public class ApiAuthorizationBuilder {
       throws UnauthorizedException {
     Map<String, Object> claims = getAuthorizerClaimsOrSitesClaims(event);
     if (!claims.containsKey("sitePermissions")) {
+      if (claims.containsKey("permissionsMap")) {
+        throw new UnauthorizedException("obsolete site permissions");
+      }
       return null;
     }
     try {

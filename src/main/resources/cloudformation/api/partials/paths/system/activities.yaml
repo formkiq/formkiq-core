@@ -241,7 +241,7 @@ components:
           description: Inserted Timestamp
         userId:
           type: string
-          description: User who added document
+          description: Effective user for the activity. For delegation, this is the represented user or the authenticated issuer when onBehalfOf is omitted.
         delegation:
           $ref: '#/components/schemas/ActivityDelegation'
         documentId:
@@ -305,7 +305,7 @@ components:
       properties:
         usedByUserId:
           type: string
-          description: User who used the delegation token for the activity
+          description: Authenticated caller who issued and used the token, even when acting on behalf of another user.
         reason:
           type: string
-          description: Reason supplied when the delegation token was generated
+          description: Signed reason supplied when the delegation token was generated.

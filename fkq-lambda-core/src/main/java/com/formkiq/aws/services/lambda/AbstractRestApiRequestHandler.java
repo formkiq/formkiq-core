@@ -69,7 +69,7 @@ public abstract class AbstractRestApiRequestHandler
   private static final long MAX_PAYLOAD_SIZE_MB = 6L * 1024 * 1024;
   /** Request headers whose values must not be logged. */
   private static final Set<String> SENSITIVE_REQUEST_HEADERS =
-      Set.of("authorization", "x-amz-security-token", "x-formkiq-delegation-token");
+      Set.of("authorization", "x-amz-security-token", ApiGatewayRequestEvent.DELEGATION_TOKEN_HEADER);
   /** Document contents, tokens and query predicates to redact from incoming JSON bodies. */
   private static final List<String> SENSITIVE_REQUEST_BODY_FIELDS = List.of("PDFBytes",
       "documentBase64", "access_token", "refresh_token", "continuationToken", "where", "having");
@@ -623,6 +623,10 @@ public abstract class AbstractRestApiRequestHandler
     String method = event.getHttpMethod().toLowerCase();
     String resource = event.getResource();
     ApiGatewayRequestHandler handler = findRequestHandler(urlMap, method, resource);
+
+    if (!handler.supportsDelegation()) {
+      RejectDelegationTokenApiAuthorizationInterceptor.rejectIfPresent(event);
+    }
 
     if (!isAuthorized(event, authorization, method, handler)) {
       String s = String.format("fkq access denied (%s)", authorization.getAccessSummary());

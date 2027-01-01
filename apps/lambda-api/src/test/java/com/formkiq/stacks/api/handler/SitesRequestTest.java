@@ -52,7 +52,7 @@ import com.formkiq.stacks.dynamodb.config.SiteConfigurationOcr;
 import com.formkiq.testutils.api.VersionRequestBuilder;
 import com.formkiq.testutils.api.systemmanagement.GetSitesRequestBuilder;
 import com.formkiq.testutils.api.JwtTokenBuilder;
-import com.formkiq.testutils.api.SetBearerPermissionMap;
+import com.formkiq.testutils.api.SetBearerSitePermissions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import com.formkiq.aws.ssm.SsmService;
@@ -94,7 +94,7 @@ public class SitesRequestTest extends AbstractApiClientRequestTest {
   @Test
   void testGetSitesWithEmptyPermissionsMap() throws ApiException {
     // given
-    new SetBearerPermissionMap().apply(this.client, List.of("default", "qa"), Map.of(), Map.of());
+    new SetBearerSitePermissions().apply(this.client, List.of("default", "qa"), Map.of(), Map.of());
 
     // when
     GetSitesResponse response = new GetSitesRequestBuilder().submitOk(this.client, null).response();

@@ -23,6 +23,7 @@
  */
 package com.formkiq.testutils.api;
 
+import java.util.HashMap;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
@@ -39,16 +40,15 @@ public final class JwtTokenDecoder {
 
   /** {@link List} Saml Groups. */
   private final List<String> samlGroups;
-  /** Role Site Map. */
-  private Map<String, String> roleSiteMap;
+
   /** Groups. */
   private List<String> groups;
   /** Custom email claim. */
   private String customEmail;
   /** Username. */
   private String username;
-  /** {@link Map}. */
-  private Map<String, List<String>> permissions;
+  /** Preserve authorization fields as sent, including malformed values. */
+  private final Map<String, Object> authorizationClaims = new HashMap<>();
 
   /**
    * constructor.
@@ -59,20 +59,24 @@ public final class JwtTokenDecoder {
   public JwtTokenDecoder(final String jwt) {
     String[] split = jwt.split("\\.");
     Gson gson = new GsonBuilder().disableHtmlEscaping().create();
-    String s = new String(Base64.getDecoder().decode(split[1]), StandardCharsets.UTF_8);
+    String s = new String(Base64.getUrlDecoder().decode(split[1]), StandardCharsets.UTF_8);
     Map<String, Object> map = gson.fromJson(s, Map.class);
 
     this.username = (String) map.get("cognito:username");
     this.customEmail = (String) map.get("custom:email");
 
-    if (map.containsKey("sitesClaims")) {
-      map = (Map<String, Object>) map.get("sitesClaims");
-      this.permissions = (Map<String, List<String>>) map.get("permissionsMap");
-      this.roleSiteMap = (Map<String, String>) map.get("roleSiteMap");
+    for (String key : List.of("iss", "sub", "sitesClaims", "sitePermissions", "permissionsMap",
+        "roleSiteMap")) {
+      if (map.containsKey(key)) {
+        this.authorizationClaims.put(key, map.get(key));
+      }
     }
-
     this.groups = (List<String>) map.get("cognito:groups");
     this.samlGroups = (List<String>) map.get("samlGroups");
+  }
+
+  public Map<String, Object> getAuthorizationClaims() {
+    return this.authorizationClaims;
   }
 
   /**
@@ -91,25 +95,6 @@ public final class JwtTokenDecoder {
    */
   public List<String> getGroups() {
     return this.groups;
-  }
-
-  /**
-   * Get Permissions {@link Map}.
-   * 
-   * @return Map
-   */
-  public Map<String, List<String>> getPermissions() {
-    return this.permissions;
-  }
-
-
-  /**
-   * Get Role Site {@link Map}.
-   *
-   * @return Map
-   */
-  public Map<String, String> getRoleSiteMap() {
-    return this.roleSiteMap;
   }
 
   /**

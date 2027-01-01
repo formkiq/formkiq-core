@@ -23,6 +23,8 @@
  */
 package com.formkiq.module.lambda.ocr.tesseract;
 
+import com.formkiq.aws.services.lambda.ApiAuthorizationInterceptor;
+import com.formkiq.aws.services.lambda.RejectDelegationTokenApiAuthorizationInterceptor;
 import static com.formkiq.aws.dynamodb.SiteIdKeyGenerator.createS3Key;
 import static com.formkiq.aws.dynamodb.objects.Objects.notNull;
 
@@ -121,6 +123,8 @@ public class OcrTesseractProcessor extends AbstractRestApiRequestHandler {
    * @param awsServiceCache {@link AwsServiceCache}
    */
   protected static void initialize(final AwsServiceCache awsServiceCache) {
+    awsServiceCache.registerAppend(ApiAuthorizationInterceptor.class,
+        ignored -> new RejectDelegationTokenApiAuthorizationInterceptor());
     awsServiceCache.register(S3Service.class, new S3ServiceExtension());
     awsServiceCache.register(DocumentOcrService.class, new DocumentOcrServiceExtension());
     awsServiceCache.register(ActionsService.class, new ActionsServiceExtension());

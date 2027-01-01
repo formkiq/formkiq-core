@@ -28,7 +28,7 @@ import com.formkiq.client.api.SystemManagementApi;
 import com.formkiq.client.invoker.ApiException;
 import com.formkiq.client.model.GetVersionResponse;
 import com.formkiq.testutils.api.SetBearer;
-import com.formkiq.testutils.api.SetBearerPermissionMap;
+import com.formkiq.testutils.api.SetBearerSitePermissions;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -62,13 +62,13 @@ public class VersionRequestTest extends AbstractApiClientRequestTest {
   }
 
   /**
-   * GET /version With permissionsMap.
+   * GET /version With compact site permissions.
    *
    */
   @Test
   public void testGetVersionWithPermissionMap() throws ApiException {
     // given
-    new SetBearerPermissionMap().apply(client, List.of("default", "qa"),
+    new SetBearerSitePermissions().apply(client, List.of("default", "qa"),
         Map.of("default", List.of("write", "read", "delete"), "LoanAgency",
             List.of("write", "read", "delete", "govern")),
         Map.of());
@@ -82,13 +82,13 @@ public class VersionRequestTest extends AbstractApiClientRequestTest {
   }
 
   /**
-   * GET /version With permissionsMap with single group.
+   * GET /version With compact site permissions with single group.
    *
    */
   @Test
   public void testGetVersionWithSingleGroupPermissionMap() throws ApiException {
     // given
-    new SetBearerPermissionMap().apply(client, List.of("SRSGroup"),
+    new SetBearerSitePermissions().apply(client, List.of("SRSGroup"),
         Map.of("mergesacquisitions", List.of("write", "read", "delete"), "LoanAgency",
             List.of("write", "read", "delete", "govern")),
         Map.of());

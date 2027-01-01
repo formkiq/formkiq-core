@@ -23,6 +23,8 @@
  */
 package com.formkiq.module.lambda.authorizer.apikey;
 
+import com.formkiq.module.lambdaservices.logger.LoggerRecorder;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static com.formkiq.testutils.aws.DynamoDbExtension.DOCUMENTS_TABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -69,6 +71,9 @@ import software.amazon.awssdk.regions.Region;
 @ExtendWith(DynamoDbExtension.class)
 class ApiKeyAuthorizerRequestHandlerTest {
 
+  /** Services for the local authorizer. */
+  private static AwsServiceCache awsServices;
+
   /** {@link ApiKeysService}. */
   private static ApiKeysService apiKeysService;
 
@@ -89,7 +94,7 @@ class ApiKeyAuthorizerRequestHandlerTest {
     AwsCredentials creds = AwsBasicCredentials.create("aaa", "bbb");
     StaticCredentialsProvider credentialsProvider = StaticCredentialsProvider.create(creds);
 
-    AwsServiceCache awsServices =
+    awsServices =
         new AwsServiceCacheBuilder(env, TestServices.getEndpointMap(), credentialsProvider)
             .addService(new DynamoDbAwsServiceRegistry()).build();
 
@@ -99,6 +104,26 @@ class ApiKeyAuthorizerRequestHandlerTest {
 
   /** {@link Context}. */
   private final Context context = new LambdaContextRecorder();
+
+  @Test
+  void excludesDelegationHeaderFromDebugLogs() {
+    // given
+    var original = awsServices.getLogger();
+    var logs = new LoggerRecorder();
+    var event = getInput(null);
+    event.setHeaders(Map.of("X-FormKiQ-Delegation-Token", "synthetic-delegation-marker"));
+    awsServices.setLogger(logs);
+    try {
+      // when
+      var result = processor.handleRequest(event, this.context);
+
+      // then
+      assertEquals(false, result.get("isAuthorized"));
+      assertFalse(logs.containsString("synthetic-delegation-marker"));
+    } finally {
+      awsServices.setLogger(original);
+    }
+  }
 
   private APIGatewayV2CustomAuthorizerEvent getInput(final String apiKey) {
     List<String> identitySource = apiKey != null ? List.of(apiKey) : Collections.emptyList();
@@ -281,6 +306,7 @@ class ApiKeyAuthorizerRequestHandlerTest {
     }
   }
 
+
   /**
    * Test VALID API Key with groups.
    *
@@ -321,5 +347,4 @@ class ApiKeyAuthorizerRequestHandlerTest {
               .iterator().next().role().getPermissions());
     }
   }
-
 }

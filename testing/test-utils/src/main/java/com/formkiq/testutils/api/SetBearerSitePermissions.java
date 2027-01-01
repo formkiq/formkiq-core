@@ -34,14 +34,14 @@ import static com.formkiq.aws.dynamodb.objects.Strings.isEmpty;
 /**
  * {@link BiFunction} to setup SetBearer.
  */
-public class SetBearerPermissionMap {
+public class SetBearerSitePermissions {
   /** Default Username. */
   private static final String DEFAULT_USERNAME = "joesmith";
   /** Username. */
   private final String user;
 
   /** Username. */
-  public SetBearerPermissionMap() {
+  public SetBearerSitePermissions() {
     this(DEFAULT_USERNAME);
   }
 
@@ -50,12 +50,12 @@ public class SetBearerPermissionMap {
    *
    * @param username {@link String}
    */
-  public SetBearerPermissionMap(final String username) {
+  public SetBearerSitePermissions(final String username) {
     this.user = !isEmpty(username) ? username : DEFAULT_USERNAME;
   }
 
   /**
-   * Set Permissions Map.
+   * Set compact site permissions.
    *
    * @param client {@link ApiClient}
    * @param groups {@link String}

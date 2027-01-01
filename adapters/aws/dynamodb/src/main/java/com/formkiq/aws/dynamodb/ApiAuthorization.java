@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 import com.formkiq.aws.dynamodb.attributes.AttributeAccessApproval;
 import com.formkiq.aws.dynamodb.attributes.AttributeValidationAccess;
 
-import static com.formkiq.aws.dynamodb.objects.Strings.isEmpty;
+import static com.formkiq.aws.dynamodb.objects.Strings.isNotNullOrEmptyElse;
 
 /**
  * 
@@ -324,7 +324,17 @@ public class ApiAuthorization {
    * @return {@link String}
    */
   public String getUsername() {
-    return !isEmpty(this.username) ? this.username : "System";
+    return getUsername("System");
+  }
+
+  /**
+   * Return the caller name when available.
+   *
+   * @param fallback identity to use when the caller has no username
+   * @return the caller name or the supplied fallback
+   */
+  public String getUsername(final String fallback) {
+    return isNotNullOrEmptyElse(this.username, fallback);
   }
 
   private boolean hasAdminPermission() {

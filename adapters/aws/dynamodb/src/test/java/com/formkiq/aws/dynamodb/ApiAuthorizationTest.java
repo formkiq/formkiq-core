@@ -43,6 +43,28 @@ import com.formkiq.aws.dynamodb.attributes.AttributeValidationAccess;
 /** Tests for {@link ApiAuthorization}. */
 class ApiAuthorizationTest {
 
+  @Test
+  void callerFallbackPreservesExplicitNames() {
+    // given
+    var auth = new ApiAuthorization();
+
+    // when
+    String caller = auth.getUsername("subject");
+
+    // then
+    assertEquals("subject", caller);
+    assertEquals("System", auth.getUsername());
+
+    // given
+    auth.username("System");
+
+    // when
+    caller = auth.getUsername("subject");
+
+    // then
+    assertEquals("System", caller);
+  }
+
   /** Admin fallback preserves the original umbrella grants instead of expanding all children. */
   @Test
   void testAdminFallbackKeepsUmbrellaPermissions() {

@@ -23,6 +23,13 @@
  */
 package com.formkiq.testutils.api;
 
+import com.formkiq.aws.dynamodb.ApiPermission;
+import com.formkiq.aws.dynamodb.ApiPermissionRole;
+import com.formkiq.aws.dynamodb.ApiPermissionRoleType;
+import com.formkiq.aws.dynamodb.SiteApiPermissionRole;
+import com.formkiq.aws.dynamodb.SiteApiPermissionRoles;
+import com.google.gson.Gson;
+import java.util.Locale;
 import io.jsonwebtoken.Jwts;
 
 import java.util.List;
@@ -43,8 +50,7 @@ public class JwtTokenEncoder {
    * @return {@link String}
    */
   public static String encodeCognito(final String[] groups, final String username) {
-    return Jwts.builder().subject("FormKiQ").claim("cognito:groups", groups)
-        .claim("cognito:username", username).compact();
+    return encodeCognito(groups, username, Map.of());
   }
 
   /**
@@ -57,8 +63,8 @@ public class JwtTokenEncoder {
    */
   public static String encodeCognito(final String[] groups, final String username,
       final Map<String, Object> customClaims) {
-    return Jwts.builder().claims(customClaims).subject("FormKiQ").claim("cognito:groups", groups)
-        .claim("cognito:username", username).compact();
+    return Jwts.builder().issuer("https://id.example").subject(username).claims(customClaims)
+        .claim("cognito:groups", groups).claim("cognito:username", username).compact();
   }
 
   /**
@@ -74,9 +80,18 @@ public class JwtTokenEncoder {
       final Map<String, List<String>> permissions, final Map<String, String> roleSiteMap,
       final String username) {
 
+    var roles = permissions.entrySet().stream()
+        .map(entry -> new SiteApiPermissionRole(entry.getKey(),
+            ApiPermissionRole.builder(ApiPermissionRoleType.CUSTOM)
+                .permissions(entry.getValue().stream()
+                    .map(name -> ApiPermission.valueOf(name.toUpperCase(Locale.ROOT))).toList())
+                .build()))
+        .toList();
+    String encoded = new SiteApiPermissionRoles(roles).exportPermissionsAsString();
     Map<String, Object> sitesClaims = Map.of("cognito:groups", groups.toArray(new String[0]),
-        "roleSiteMap", roleSiteMap, "permissionsMap", permissions);
-    return Jwts.builder().subject("FormKiQ").claim("sitesClaims", sitesClaims)
-        .claim("cognito:username", username).compact();
+        "roleSiteMap", roleSiteMap, "sitePermissions", encoded);
+    return Jwts.builder().issuer("https://id.example").subject(username)
+        .claim("sitesClaims", new Gson().toJson(sitesClaims)).claim("cognito:username", username)
+        .compact();
   }
 }

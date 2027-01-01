@@ -35,7 +35,6 @@ import com.formkiq.graalvm.annotations.Reflectable;
 import com.formkiq.graalvm.annotations.ReflectableClass;
 import com.formkiq.module.lambdaservices.AwsServiceCache;
 import com.formkiq.module.lambdaservices.AwsServiceCacheBuilder;
-import com.formkiq.module.lambdaservices.logger.LogLevel;
 import com.formkiq.module.lambdaservices.logger.Logger;
 import com.formkiq.stacks.dynamodb.ApiKey;
 import com.formkiq.aws.dynamodb.SiteApiPermissionRole;
@@ -110,10 +109,6 @@ public class ApiKeyAuthorizerRequestHandler
 
     Logger logger = awsServices.getLogger();
     ApiKeysService apiKeys = awsServices.getExtension(ApiKeysService.class);
-
-    if (logger.isLogged(LogLevel.DEBUG)) {
-      logger.debug(gson.toJson(input));
-    }
 
     String apiKey = getIdentitySource(input);
     apiKey = apiKey != null && apiKey.length() < MAX_APIKEY_LENGTH ? apiKey : null;

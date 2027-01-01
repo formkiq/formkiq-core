@@ -23,6 +23,7 @@
  */
 package com.formkiq.aws.services.lambda;
 
+import java.util.Locale;
 import com.formkiq.aws.dynamodb.ApiPermissionRole;
 import com.formkiq.aws.dynamodb.ApiPermissionRoleType;
 import com.formkiq.aws.dynamodb.SiteApiPermissionRole;
@@ -63,6 +64,43 @@ class ApiAuthorizationBuilderTest {
 
   /** {@link Gson}. */
   private final Gson gson = new GsonBuilder().create();
+
+  @Test
+  void compactClaimsAloneDetermineGrantsAndDefaultSite() throws Exception {
+    // given
+    var legacy = Map.of("other", List.of("ADMIN"));
+    var read = new SiteApiPermissionRoles(List.of(new SiteApiPermissionRole("finance",
+        ApiPermissionRole.builder(ApiPermissionRoleType.READ).build())));
+    for (String encoded : List.of(read.exportPermissionsAsString(), "{}")) {
+      var event =
+          getJwtEvent("Admins", Map.of("permissionsMap", legacy, "sitePermissions", encoded));
+
+      // when
+      var auth = new ApiAuthorizationBuilder().build(event);
+
+      // then
+      assertTrue(auth.getPermissions("other").isEmpty());
+      if ("{}".equals(encoded)) {
+        assertNull(auth.getSiteId());
+        assertTrue(auth.getAllPermissions().isEmpty());
+      } else {
+        assertEquals("finance", auth.getSiteId());
+        assertEquals(Set.of(ApiPermission.READ), auth.getAllPermissions());
+      }
+    }
+  }
+
+  @Test
+  void emptyLegacyClaimsCannotRestoreAdmin() {
+    // given
+    var event = getJwtEvent("Admins", Map.of("permissionsMap", Map.of()));
+
+    // when
+    Executable operation = () -> new ApiAuthorizationBuilder().build(event);
+
+    // then
+    assertThrows(UnauthorizedException.class, operation);
+  }
 
   /**
    * Get {@link ApiGatewayRequestEvent}.
@@ -112,8 +150,16 @@ class ApiAuthorizationBuilderTest {
     event.setPath("/mypath");
     ApiGatewayRequestContext content = new ApiGatewayRequestContext();
 
+    var roles = permissions.entrySet().stream()
+        .map(entry -> new SiteApiPermissionRole(entry.getKey(),
+            ApiPermissionRole.builder(ApiPermissionRoleType.CUSTOM)
+                .permissions(entry.getValue().stream()
+                    .map(name -> ApiPermission.valueOf(name.toUpperCase(Locale.ROOT))).toList())
+                .build()))
+        .toList();
+    String encoded = new SiteApiPermissionRoles(roles).exportPermissionsAsString();
     Map<String, Object> claims = Map.of("username", "oktaidp_test@formkiq.com", "sitesClaims", gson
-        .toJson(Map.of("cognito:groups", String.join(" ", groups), "permissionsMap", permissions)));
+        .toJson(Map.of("cognito:groups", String.join(" ", groups), "sitePermissions", encoded)));
     content.setAuthorizer(Map.of("claims", claims));
     event.setRequestContext(content);
 
@@ -154,6 +200,19 @@ class ApiAuthorizationBuilderTest {
     content.setIdentity(Map.of("userArn", userArn));
     event.setRequestContext(content);
     return event;
+  }
+
+  @Test
+  void rejectsLegacyOnlySiteClaims() {
+    // given
+    var event = getJwtEvent("Admins", Map.of("sitesClaims", gson.toJson(Map.of("cognito:groups",
+        "Admins", "permissionsMap", Map.of(DEFAULT_SITE_ID, List.of("READ"))))));
+
+    // when
+    Executable operation = () -> new ApiAuthorizationBuilder().build(event);
+
+    // then
+    assertThrows(UnauthorizedException.class, operation);
   }
 
   /**
@@ -670,7 +729,7 @@ class ApiAuthorizationBuilderTest {
   }
 
   /**
-   * Sites permissionsMap.
+   * Compact site permissions.
    */
   @Test
   void testApiAuthorizer19() throws Exception {
@@ -697,7 +756,7 @@ class ApiAuthorizationBuilderTest {
   }
 
   /**
-   * Sites permissionsMap missing permission for site.
+   * Compact site permissions missing permission for site.
    */
   @Test
   void testApiAuthorizer20() throws Exception {
@@ -722,32 +781,23 @@ class ApiAuthorizationBuilderTest {
   }
 
   /**
-   * Sites permissionsMap invalid permission for site.
+   * Compact site permissions invalid permission for site.
    */
   @Test
   void testApiAuthorizer21() throws Exception {
     // given
-    ApiGatewayRequestEvent event0 = getExplicitSitesJwtEvent(List.of(DEFAULT_SITE_ID, "test"),
-        Map.of(DEFAULT_SITE_ID, List.of("READ", "invalid")));
+    var event = getJwtEvent("Admins", Map.of("sitePermissions", "invalid", "permissionsMap",
+        Map.of(DEFAULT_SITE_ID, List.of("READ"))));
 
     // when
-    final ApiAuthorization api0 = new ApiAuthorizationBuilder().build(event0);
+    Executable operation = () -> new ApiAuthorizationBuilder().build(event);
 
     // then
-    assertEquals(DEFAULT_SITE_ID, api0.getSiteId());
-    assertEquals(DEFAULT_SITE_ID, String.join(",", api0.getSiteIds()));
-    assertEquals("READ",
-        api0.getAllPermissions().stream().map(Enum::name).collect(Collectors.joining(",")));
-    assertEquals("READ", api0.getPermissions(DEFAULT_SITE_ID).stream().map(Enum::name)
-        .collect(Collectors.joining(",")));
-    assertEquals("",
-        api0.getPermissions("test").stream().map(Enum::name).collect(Collectors.joining(",")));
-    assertEquals("groups: default (READ)", api0.getAccessSummary());
-    assertEquals("default,test", String.join(",", api0.getRoles()));
+    assertThrows(UnauthorizedException.class, operation);
   }
 
   /**
-   * Sites permissionsMap with Admins.
+   * Compact site permissions with Admins.
    */
   @Test
   void testApiAuthorizer22() throws Exception {
@@ -767,7 +817,7 @@ class ApiAuthorizationBuilderTest {
   }
 
   /**
-   * Sites permissionsMap with user.
+   * Compact site permissions with user.
    */
   @Test
   void testApiAuthorizer23() throws Exception {
@@ -827,7 +877,7 @@ class ApiAuthorizationBuilderTest {
   }
 
   /**
-   * Sites permissionsMap with user in default group.
+   * Compact site permissions with user in default group.
    */
   @Test
   void testApiAuthorizer25() throws Exception {
@@ -907,7 +957,7 @@ class ApiAuthorizationBuilderTest {
   }
 
   /**
-   * Sites permissionsMap with 'API_KEY'.
+   * Compact site permissions with 'API_KEY'.
    */
   @Test
   void testApiAuthorizerApiKeyExplicit() throws Exception {
@@ -931,7 +981,7 @@ class ApiAuthorizationBuilderTest {
   }
 
   /**
-   * Sites permissionsMap with 'API_KEY' with apiKeyClaims.
+   * Compact site permissions with 'API_KEY' with apiKeyClaims.
    */
   @Test
   void testApiAuthorizerApiKeyExplicitNoUsername() throws Exception {
@@ -954,7 +1004,7 @@ class ApiAuthorizationBuilderTest {
   }
 
   /**
-   * Sites permissionsMap with 'global'.
+   * Compact site permissions with 'global'.
    */
   @Test
   void testApiAuthorizerGlobal() throws Exception {
@@ -1169,7 +1219,7 @@ class ApiAuthorizationBuilderTest {
   }
 
   /**
-   * Defined Sites, with multiple roles, making sure permissions map takes president.
+   * Defined Sites, with multiple roles, making sure compact grants take precedence.
    */
   @Test
   void testDefinedSitesOktaIdp() throws Exception {
@@ -1248,9 +1298,10 @@ class ApiAuthorizationBuilderTest {
             "origin_jti": "3bfe8613-27ca-49d9-a3ed-b86e1769a48c",
             "event_id": "a5185861-b8ca-44e1-9a84-0a8c8d819d77",
             "token_use": "access",
-            "sitesClaims": "{\\"samlGroups\\":\\"default qa\\",\\"permissionsMap\\":
-            {\\"default\\":[\\"WRITE\\",\\"READ\\",\\"DELETE\\"],
-            \\"LoanAgency\\":[\\"READ\\",\\"DELETE\\",\\"WRITE\\",\\"GOVERN\\"]},
+            "sitesClaims": "{\\"samlGroups\\":\\"default qa\\",\
+            \\"sitePermissions\\":\\"{\
+            \\\\\\"default\\\\\\":\\\\\\"v1:DgAAAAAAAAAA\\\\\\",\
+            \\\\\\"LoanAgency\\\\\\":\\\\\\"v1:HgAAAAAAAAAA\\\\\\"}\\",
             \\"cognito:groups\\":\\"default,qa2,Hong Kong\\"}",
             "scope": "aws.cognito.signin.user.admin",
             "auth_time": 1759973303,
@@ -1313,6 +1364,7 @@ class ApiAuthorizationBuilderTest {
     assertEquals("System", api.getUsername());
   }
 
+
   /**
    * Test global "/s/{slug}" url.
    */
@@ -1342,5 +1394,4 @@ class ApiAuthorizationBuilderTest {
         .encodeToString(this.gson.toJson(claims).getBytes(StandardCharsets.UTF_8));
     return header + "." + payload + ".";
   }
-
 }

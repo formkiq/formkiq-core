@@ -23,6 +23,10 @@
  */
 package com.formkiq.aws.services.lambda;
 
+import com.formkiq.aws.dynamodb.ApiPermissionRole;
+import com.formkiq.aws.dynamodb.ApiPermissionRoleType;
+import com.formkiq.aws.dynamodb.SiteApiPermissionRole;
+import com.formkiq.aws.dynamodb.SiteApiPermissionRoles;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -185,6 +189,34 @@ class RestApiRequestHandlerEventInterceptorTest {
     return event;
   }
 
+  @Test
+  void rejectsUnsupportedDelegationBeforeAuthorization() {
+    // given
+    var services = new AwsServiceCache().environment(Map.of()).setLogger(new LoggerRecorder());
+    var handler = new TestRestApiRequestHandler(services, new TestErrorRequestHandler() {
+      @Override
+      public boolean supportsDelegation() {
+        return false;
+      }
+
+      @Override
+      public Optional<Boolean> isAuthorized(final AwsServiceCache cache, final String method,
+          final ApiGatewayRequestEvent request, final ApiAuthorization authorization) {
+        throw new AssertionError("Unsupported delegation reached handler authorization");
+      }
+    });
+    var request = event();
+    request.getRequestContext().setAuthorizer(Map.of("claims", Map.of("cognito:groups", "Admins")));
+    request.setHeaders(Map.of("X-FormKiQ-Delegation-Token", "sample"));
+
+    // when
+    var response = handler.execute(request);
+
+    // then
+    assertEquals(401, response.statusCode());
+    assertEquals(Map.of("message", "delegation is not supported"), response.body());
+  }
+
   /**
    * Direct execution enforces the selected target site's permissions and authorization policy.
    *
@@ -211,8 +243,15 @@ class RestApiRequestHandlerEventInterceptorTest {
     request.getRequestContext()
         .setAuthorizer(Map.of("claims",
             Map.of("username", "reader", "sitesClaims",
-                this.gson.toJson(Map.of("cognito:groups", "default finance", "permissionsMap",
-                    Map.of("default", List.of("READ_DOCUMENTS"), "finance", List.of(finance)))))));
+                this.gson.toJson(Map.of("cognito:groups", "default finance", "sitePermissions",
+                    new SiteApiPermissionRoles(List.of(
+                        new SiteApiPermissionRole("default",
+                            ApiPermissionRole.builder(ApiPermissionRoleType.CUSTOM)
+                                .permissions(List.of(ApiPermission.READ_DOCUMENTS)).build()),
+                        new SiteApiPermissionRole("finance",
+                            ApiPermissionRole.builder(ApiPermissionRoleType.CUSTOM)
+                                .permissions(List.of(ApiPermission.valueOf(finance))).build())))
+                        .exportPermissionsAsString())))));
 
     // when
     var response = handler.execute(request);

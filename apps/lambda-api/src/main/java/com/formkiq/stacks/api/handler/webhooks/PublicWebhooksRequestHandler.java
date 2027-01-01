@@ -321,4 +321,9 @@ public class PublicWebhooksRequestHandler
     S3Service s3 = awsservice.getExtension(S3Service.class);
     s3.putObject(stages3bucket, key, bytes, "application/json");
   }
+
+  @Override
+  public boolean supportsDelegation() {
+    return false;
+  }
 }

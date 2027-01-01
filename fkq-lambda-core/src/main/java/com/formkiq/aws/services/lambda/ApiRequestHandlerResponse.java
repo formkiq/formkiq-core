@@ -235,7 +235,8 @@ public record ApiRequestHandlerResponse(int statusCode, Map<String, String> head
 
     private Map<String, String> createJsonHeaders() {
       return Map.of("Access-Control-Allow-Headers",
-          "Content-Type,X-Amz-Date,Authorization,X-Api-Key,x-formkiq-delegation-token",
+          "Content-Type,X-Amz-Date,Authorization,X-Api-Key,"
+              + ApiGatewayRequestEvent.DELEGATION_TOKEN_HEADER,
           "Access-Control-Allow-Methods", "*", "Access-Control-Allow-Origin", "*", "Content-Type",
           "application/json");
     }
