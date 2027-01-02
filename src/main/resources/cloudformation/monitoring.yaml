@@ -9,6 +9,12 @@ Parameters:
     Description: Unique Application Environment Identifier, IE dev/staging/prod
     AllowedPattern: ".+"
 
+  EnableMonitoringDashboard:
+    Description: Create the FormKiQ CloudWatch dashboard
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+
   DocumentsApiRequests:
     Type: String
     Description: Documents API Lambda Function Name
@@ -41,9 +47,16 @@ Parameters:
     Type: String
     Description: Documents Dead Letter Queue Name
     
+Conditions:
+  CreateDashboard:
+    Fn::Equals:
+      - Ref: EnableMonitoringDashboard
+      - "true"
+
 Resources:
 
   ApplicationDashboard:
+    Condition: CreateDashboard
     Type: AWS::CloudWatch::Dashboard
     Properties:
       DashboardName: 
@@ -103,6 +116,7 @@ Resources:
 Outputs:
 
   DashboardURL:
+    Condition: CreateDashboard
     Description: "Dashboard URL"
     Value: 
       Fn::Sub: "https://console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${ApplicationDashboard}"

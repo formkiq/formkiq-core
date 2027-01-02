@@ -23,6 +23,12 @@ Parameters:
     AllowedPattern: "[a-zA-Z0-9_.-/]+"
     Default: prod
   
+  EnableMonitoringDashboard:
+    Description: Create the FormKiQ CloudWatch dashboard
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+
   EnablePublicUrls:
     Description: >
       Whether to enable "/public" endpoints, defaults to false. Public endpoints allow external users to submit documents, such as through a web form. As with any publicly-available functionality, there is a risk of abuse if enabled.
@@ -639,6 +645,8 @@ Resources:
     Properties:
       Location: ./monitoring.yaml
       Parameters:
+        EnableMonitoringDashboard:
+          Ref: EnableMonitoringDashboard
         AppEnvironment: 
           Ref: AppEnvironment
         DocumentsApiRequests:
